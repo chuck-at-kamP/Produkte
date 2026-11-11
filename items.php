@@ -15,8 +15,10 @@ $log = $GLOBALS['log'];
 $log->info(__LINE__ . " $app ---------- Post Handling -----------------");
 $action = $app;
 $user = $sess->getFullname();
+$from = $sess->getFrom();
 $selected = [];
 $items = [];
+$item = [];		// New Item
 
 // ---- Session post: to preserve values for GUI.
 if(!isset($_SESSION['post'])) $_SESSION['post'] = []; 	// Init Session post.
@@ -35,8 +37,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $log->info(__LINE__ . " $app ---------- Build Html -----------------");
 // ---------- Get ENUMs from Database for select options. 
-$enums = $data->getEnums($selected['category'],$init->getConfig('subcategory'));
-Logger::debug(__LINE__ . " $app Enums: " . json_encode($enums));
+# if(isset($selected['category'])) {
+
+if(!isset($selected['category'])) { $selected['category'] = ''; }
+	$enums = $data->getEnums($selected['category'],$init->getConfig('subcategory'));
+	Logger::debug(__LINE__ . " $app Enums: " . json_encode($enums));
+# } else { Logger::debug(__LINE__ . " $app No Category selected!"); }
 
 $enum = ['category','gender','subcategory','state'];
 $item = $data->init_items($item);				// Errors "Undefined array key"

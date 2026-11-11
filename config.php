@@ -6,18 +6,19 @@ return array(
 	'bar' => '/var/www/html/Produkte/barcodes',
 	'dbuser' => array(
 		'dbhost' => 'localhost',
-		'dbname' => 'users',
-		'dbuser' => 'mk_user',
-		'dbpass' => 'mk_user'
+		'dbname' => 'xx',
+		'dbuser' => 'zeiterfassung',
+		'dbpass' => 'xx'
 	),
 	'sqluser' => array(
-		'users_query' => 'SELECT id, password, fullname FROM user WHERE username = ?'
+		# 'users_query' => 'SELECT id, password, fullname FROM user WHERE username = ?'
+		'users_query' => 'SELECT 0, hash as password, CONCAT(vorname, " ", name) as fullname FROM mk_admin WHERE username = ?'
 	),
 	'db' => array(
 		'dbhost' => 'localhost',
 		'dbname' => 'produkte',
-		'dbuser' => 'mk_produkte',
-		'dbpass' => 'mk_produkte'
+		'dbuser' => 'produkte',
+		'dbpass' => 'xx'
 	),
 	'sql' => array(
 		// ----- Query db tables -----------
@@ -50,7 +51,7 @@ return array(
 		'Kinder'   => array('Spielzeug','Möbel','Kleidung'),
 		'Wohnen'   => array('Polster','Schrank','Tisch'),
 		'Schlafen' => array('Bett','Matratze','Gitterrost','Nachttisch'),
-		'Haushalt' => array('Töpfe','Pfannen','Besteck','Teller'),
+		'Haushalt' => array('Töpfe','Pfannen','Besteck','Teller','Elektrokleingeräte','Deko','Weihnachtsdeko','Kannen','Mülleimer','Sonstiges'),
 		'Elektro'   => array('Waschmaschine','Herd','Backofen','Kühlschrank'),
 		'Kleinmöbel' => array('Stuhl','Kommode','Hocker'),
 	),

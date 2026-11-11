@@ -85,8 +85,8 @@ class App {
 
 	public function insertArtikel($post,$file) {
 		$config = $this->config;
-		Logger::debug(__LINE__ . " App::updateArtikel() - Item ändern, ==============================================");
-		Logger::debug(__LINE__ . " App::updateArtikel() - Item ändern, POST=" . json_encode($post) . ", FILES=" . json_encode($file));
+		Logger::debug(__LINE__ . " App::insertArtikel() - Item ändern, ==============================================");
+		Logger::debug(__LINE__ . " App::insertArtikel() - Item ändern, POST=" . json_encode($post) . ", FILES=" . json_encode($file));
 	
 		$changed_values = $this->modifyChangedValues($post,$file);
 		if($changed_values) {
@@ -95,10 +95,10 @@ class App {
 		} else {
 			$error->setValues(__LINE__, [false,"warning","change.php::Update","Kein Feld zum Ändern vorhanden!","",null]);
 		}
-		Logger::debug(__LINE__ . " App::updateArtikel() - Upload " . json_encode($_FILES['image']));
+		Logger::debug(__LINE__ . " App::insertArtikel() - Upload " . json_encode($_FILES['image']));
 		$this->uploadImage($file);
 
-		Logger::debug(__LINE__ . " App::updateArtikel() - Item ändern, ==============================================");
+		Logger::debug(__LINE__ . " App::insertArtikel() - Item ändern, ==============================================");
 	}
 
 	public function updateArtikel($post,$file) {
