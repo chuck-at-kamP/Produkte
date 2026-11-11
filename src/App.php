@@ -33,6 +33,9 @@ class App {
 		$item['cost']        = $item['cost']??null;
 		$item['stock']       = $item['stock']??null;
 		$item['sold']        = $item['sold']??null;
+		$item['user_id']     = $item['user_id']??null;
+		$item['created_at']  = $item['created_at']??null;
+		$item['updated_at']  = $item['updated_at']??null;
 		return $item;
 	}
 	public function init_selected($selected) {
@@ -41,6 +44,7 @@ class App {
 		$selected['stock_all']   = $selected['stock_all']??null;
 		$selected['category']    = $selected['category']??null;
 		$selected['subcategory'] = $selected['subcategory']??null;
+		$selected['select_item'] = $selected['select_item']??null;
 		return $selected;
 	}
 
@@ -50,6 +54,7 @@ class App {
 		$selected = $this->init_selected([]);
 		if(isset($post['category'])) { $selected['category'] = $post['category']; }
 		if(isset($post['subcategory'])) { $selected['subcategory'] = $post['subcategory']; }
+		if(isset($post['select_item'])) { $selected['select_item'] = $post['select_item']; }
 		if(isset($post['in_stock'])) {	// i.e. "stock_ja"
 			$val = $post['in_stock'];	// $val = "stock_ja"
 			$selected[$val] = true;		// $selected['stock_ja'] = true;
@@ -93,7 +98,7 @@ class App {
 			$id = $this->insertValues($changed_values);
 			$this->createBarcode($id, $changed_values, $config);
 		} else {
-			$error->setValues(__LINE__, [false,"warning","change.php::Update","Kein Feld zum Ändern vorhanden!","",null]);
+			$this->err->setValues(__LINE__, [false,"warning","change.php::Update","Kein Feld zum Ändern vorhanden!","",null]);
 		}
 		Logger::debug(__LINE__ . " App::updateArtikel() - Upload " . json_encode($_FILES['image']));
 		$this->uploadImage($file);
@@ -112,9 +117,10 @@ class App {
 			$this->updateValues($id, $changed_values);
 			$this->createBarcode($id, $changed_values, $config);
 		} else {
-			$error->setValues(__LINE__, [false,"warning","change.php::Update","Kein Feld zum Ändern vorhanden!","",null]);
+			$this->err->setValues(__LINE__, [false,"warning","change.php::Update","Kein Feld zum Ändern vorhanden!","",null]);
 		}
-		Logger::debug(__LINE__ . " App::updateArtikel() - Upload " . json_encode($_FILES['image']));
+		// Logger::debug(__LINE__ . " App::updateArtikel() - Upload Image " . json_encode($file['image']));
+		// Logger::debug(__LINE__ . " App::updateArtikel() - Upload Image changed " . json_encode($changed_values['image']));
 		$this->uploadImage($file);
 
 		Logger::debug(__LINE__ . " App::updateArtikel() - Item ändern, ==============================================");
@@ -126,10 +132,10 @@ class App {
 		unset($changed_values['action']);
 		unset($changed_values['submit_edit']);
 		unset($changed_values['submit_category']);
-		Logger::debug(__LINE__ . " App::modifyChangedValues() sold=" . $post['sold']);
-		if(isset($post['sold'])) Logger::debug("isset() OK"); else Logger::debug("isset() NOK");
-		if(empty($post['sold'])) Logger::debug("empty() OK"); else Logger::debug("empty() NOK");
-		if(is_null($post['sold'])) Logger::debug("is_null() OK"); else Logger::debug("is_null() NOK");
+		// Logger::debug(__LINE__ . " App::modifyChangedValues() sold=" . $post['sold']);
+		// if(isset($post['sold'])) Logger::debug("isset() OK"); else Logger::debug("isset() NOK");
+		// if(empty($post['sold'])) Logger::debug("empty() OK"); else Logger::debug("empty() NOK");
+		// if(is_null($post['sold'])) Logger::debug("is_null() OK"); else Logger::debug("is_null() NOK");
 		if(isset($post['sold']) && empty($post['sold'])) $changed_values['sold'] = "0";
 		if (isset($file['image']) && $file['image']['error'] === UPLOAD_ERR_OK) {
 			$changed_values['image'] = basename($file['image']['name']);
@@ -138,19 +144,17 @@ class App {
 	}
 	private function insertValues($changed_values) {
 		$db = $this->db;
-		$error = $this->err;
 		$ret = $db->insert("items",$changed_values); // ------ Datenbankabfrage -------
 		$id = $ret['data']['id'];
 		$ret['message'] = "Einrichten Produkt mit Id '$id': " . implode("-",$changed_values);
-		$error->set(__LINE__, $ret);
+		$this->err->set(__LINE__, $ret);
 		return $id;
 	}
 	private function updateValues($id,$changed_values) {
 		$db = $this->db;
-		$error = $this->err;
 		$ret = $db->update($id,"items",$changed_values); // ------ Datenbankabfrage -------
 		$ret['message'] = "Änderung Produkt mit Id '$id': " . implode("-",$changed_values);
-		$error->set(__LINE__, $ret);
+		$this->err->set(__LINE__, $ret);
 	}
 
 	private function createBarcode($id, $changed_values, $config) {
@@ -172,7 +176,6 @@ class App {
 		}
 	}
 	private function uploadImage($file) {
-		$error = $this->err;
 		if(isset($file['image']) && $file['image']['error'] === UPLOAD_ERR_OK) {
 			Logger::info(__LINE__ . " $app - Upload file " . $file['image']['tmp_name']);
 			try {
@@ -181,10 +184,12 @@ class App {
 				$up->upload();
 			} catch(Exception $e) {
 				$error = __LINE__ . " App::uploadImage() Exception " . $e->getMessage();
-				$error->setValues(__LINE__, [false,"error","App::uploadImage","Upload Bild",$e->getMessage(),null]);
+				Logger::error($error);
+				$this->err->setValues(__LINE__, [false,"error","App::uploadImage","Upload Bild",$e->getMessage(),null]);
 			}
+		} else {
+			Logger::debug(__LINE__ . " App::uploadImage() - No Image to upload!");
 		}
-
 	}
 
 	public function getArtikel($post) {
@@ -197,8 +202,9 @@ class App {
 			$item = $ret['data'];
 			$ret['message'] = "Anzeigen: Artikel (id=" . $item['id'] . ") '" . $item['name'] . "'";
 			$error->set(__LINE__,$ret);
+			return $item;
 		}
-		return $item;
+		else { return null; }
 	}
 
 	// ---------- Get ENUMs from Database for select options. 
