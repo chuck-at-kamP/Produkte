@@ -16,10 +16,11 @@ $log = $GLOBALS['log'];
 
 $log->info(__LINE__ . " $app ---------- Post Handling -----------------");
 $user = $sess->getFullname();
+$from = $sess->getFrom();
 $action = $app;
 $selected = [];	// Filter selected
-$items = [];	// Items List
-$item = [];		// Choosen Item
+$items    = [];	// Items List
+$item     = [];	// Choosen Item
 
 // ---- Session post: to preserve values for GUI.
 if(!isset($_SESSION['post'])) $_SESSION['post'] = []; 	// Init Session post.
@@ -34,7 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 	[$items,$selected] = $data->filter($post);
 	Logger::info(__LINE__ . " $app Items: " . json_encode($items));
 
-	if(isset($_POST['btn_submit']) && $_POST['btn_submit'] === 'change') {
+	if(isset($_POST['submit_edit']) && $_POST['submit_edit'] === 'change') {
 		$data->updateArtikel($_POST,$_FILES);
 	}
 	$item = $data->getArtikel($post);

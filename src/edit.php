@@ -15,7 +15,7 @@
 				value="" class="desc" cols="65" rows="7" onChange="add('description')" required><?php echo $item['description']; ?></textarea>
         </td></tr>
         <tr><td class="input"><label>Image * : </label></td><td colspan=3 style="text-align:left;">
-			<input type="file" name="image" onchange="add('image')" required>
+			<input type="file" name="image" onchange="add('image')" <?php if(!isset($item['image'])) echo "required"; ?>>
 			<span style="font-size:20px; color:darkgreen; margin-left:10px;">File: <?php echo $item['image']; ?></span>
         </td></tr>
         <tr><td class="input"><label>Barcode: </label></td><td colspan=3 style="text-align:left;";>
