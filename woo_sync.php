@@ -13,9 +13,11 @@
  *   IMAGE_DIR          (optional) lokaler Ordner der Bilder, Standard: ./uploads
  *   WP_USER, WP_APP_PASS  (optional) WordPress-Benutzer + Application Password. Wenn gesetzt,
  *                      werden Bilder per POST /wp/v2/media hochgeladen und per "id" am Produkt
- *                      verknüpft; sonst wird IMAGE_BASE_URL als "src" verwendet.
+ *                      verknüpft; sonst wird IMAGE_BASE_URL als "src" verwendet. Für das Löschen
+ *                      von Produktbildern werden diese Zugangsdaten ebenfalls benötigt.
  *
- * Produkte werden über die SKU ("item-<id>") erkannt: vorhanden -> Update, sonst -> Neu anlegen.
+ * Produkte werden über die SKU ("item-<id>") erkannt. Nur online=1 und Bestand > 0 werden synchronisiert;
+ * andere vorhandene Produkte werden samt nicht anderweitig verwendeter Produktbilder gelöscht.
  */
 
 if (PHP_SAPI !== 'cli') {
@@ -131,6 +133,54 @@ function uploadImage(string $file, bool $dry): ?int
     return $cache[$file] = (int)$data['id'];
 }
 
+// Löscht ein WordPress-Medium endgültig.
+function deleteMedia(int $id): void
+{
+    global $wcUrl, $wpUser, $wpPass;
+    $ch = curl_init($wcUrl . '/wp-json/wp/v2/media/' . $id . '?force=true');
+    curl_setopt_array($ch, [
+        CURLOPT_CUSTOMREQUEST  => 'DELETE',
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_USERPWD        => "$wpUser:$wpPass",
+        CURLOPT_TIMEOUT        => 120,
+        CURLOPT_CAINFO         => __DIR__ . '/cert.crt',
+        CURLOPT_SSL_VERIFYHOST => 2,
+        CURLOPT_SSL_VERIFYPEER => true,
+    ]);
+    $res  = curl_exec($ch);
+    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    if ($res === false) {
+        $error = curl_error($ch);
+        curl_close($ch);
+        throw new RuntimeException('cURL beim Löschen des Bildes: ' . $error);
+    }
+    curl_close($ch);
+    if ($code >= 400) {
+        throw new RuntimeException("HTTP $code beim Löschen des Bildes $id: " . substr($res, 0, 300));
+    }
+}
+
+// Prüft, ob ein anderes WooCommerce-Produkt dasselbe WordPress-Medium verwendet.
+function imageUsedByAnotherProduct(int $mediaId, int $excludedProductId): bool
+{
+    for ($page = 1; ; $page++) {
+        $products = wc('GET', 'products', ['per_page' => 100, 'page' => $page, 'status' => 'any']);
+        foreach ($products as $product) {
+            if ((int)($product['id'] ?? 0) === $excludedProductId) {
+                continue;
+            }
+            foreach ($product['images'] ?? [] as $image) {
+                if ((int)($image['id'] ?? 0) === $mediaId) {
+                    return true;
+                }
+            }
+        }
+        if (count($products) < 100) {
+            return false;
+        }
+    }
+}
+
 // Kategorie (ggf. mit Elternkategorie) suchen oder anlegen, Ergebnis wird gecacht.
 function categoryId(string $name, int $parent = 0): int
 {
@@ -164,11 +214,45 @@ $sql  = 'SELECT * FROM items' . ($onlyId ? ' WHERE id = ?' : '') . ' ORDER BY id
 $stmt = $pdo->prepare($sql);
 $stmt->execute($onlyId ? [$onlyId] : []);
 
-$stats = ['created' => 0, 'updated' => 0, 'failed' => 0];
+$stats = ['created' => 0, 'updated' => 0, 'deleted' => 0, 'failed' => 0];
 
 foreach ($stmt as $it) {
     $sku = 'item-' . $it['id'];
     try {
+        $existing = wc('GET', 'products', ['sku' => $sku]);
+        $id = $existing[0]['id'] ?? null;
+
+        if ((int)($it['online'] ?? 0) !== 1 || (int)$it['stock'] <= 0) {
+            if (!$id) {
+                echo "Übersprungen (offline/Bestand 0, nicht im Shop): $sku\n";
+                continue;
+            }
+            if ($dryRun) {
+                $imageCount = count($existing[0]['images'] ?? []);
+                echo "DELETE $sku: {$it['name']} (Produktbilder: $imageCount)\n";
+                continue;
+            }
+
+            $mediaIds = [];
+            foreach ($existing[0]['images'] ?? [] as $image) {
+                $mediaId = (int)($image['id'] ?? 0);
+                if ($mediaId > 0 && !imageUsedByAnotherProduct($mediaId, (int)$id)) {
+                    $mediaIds[] = $mediaId;
+                }
+            }
+            if ($mediaIds && ($wpUser === '' || $wpPass === '')) {
+                throw new RuntimeException('WP_USER und WP_APP_PASS werden zum Löschen der Produktbilder benötigt.');
+            }
+
+            wc('DELETE', "products/$id", ['force' => 'true']);
+            foreach ($mediaIds as $mediaId) {
+                deleteMedia($mediaId);
+            }
+            $stats['deleted']++;
+            echo "Gelöscht: $sku {$it['name']} (Produktbilder: " . count($mediaIds) . ")\n";
+            continue;
+        }
+
         $cats = [];
         if (!empty($it['category'])) {
             $parent = categoryId($it['category']);
@@ -176,6 +260,9 @@ foreach ($stmt as $it) {
             if (!empty($it['subcategory'])) {
                 $cats[] = ['id' => categoryId($it['subcategory'], $parent)];
             }
+        }
+        if ((int)($it['offer'] ?? 0) === 1) {
+            $cats[] = ['id' => categoryId('Angebote')];
         }
 
         $meta = [];
@@ -198,9 +285,6 @@ foreach ($stmt as $it) {
             'categories'        => array_values(array_filter($cats, fn($c) => $c['id'] > 0)),
             'meta_data'         => $meta,
         ];
-
-        $existing = wc('GET', 'products', ['sku' => $sku]);
-        $id = $existing[0]['id'] ?? null;
 
         // Bild nur beim Neuanlegen oder wenn noch keines gesetzt ist hochladen.
         if (($imgBase !== '' || $wpUser !== '') && $it['image'] !== '' && ($id === null || empty($existing[0]['images']))) {
@@ -231,5 +315,11 @@ foreach ($stmt as $it) {
     }
 }
 
-printf("Fertig: %d angelegt, %d aktualisiert, %d fehlgeschlagen\n", $stats['created'], $stats['updated'], $stats['failed']);
+printf(
+    "Fertig: %d angelegt, %d aktualisiert, %d gelöscht, %d fehlgeschlagen\n",
+    $stats['created'],
+    $stats['updated'],
+    $stats['deleted'],
+    $stats['failed']
+);
 exit($stats['failed'] ? 2 : 0);
