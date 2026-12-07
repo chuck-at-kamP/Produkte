@@ -14,6 +14,7 @@
 	<a id="menu_item" href="/Produkte/delete.php"> Löschen </a>
 	<hr>
 	<a id="menu_item" href="/Produkte/stats.php"> Statistik </a>
+	<a id="menu_item" href="/Produkte/stock.php"> Bestand </a>
 	<hr>
 	<a id="menu_item" href="/Produkte/login.php"> Login </a>
 	<a id="menu_item" href="/Produkte/logout.php"> Logout </a>

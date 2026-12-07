@@ -1,0 +1,5 @@
+
+USE produkte;
+ALTER TABLE items ADD COLUMN offer BOOLEAN DEFAULT false;
+ALTER TABLE items ADD COLUMN online BOOLEAN DEFAULT true;
+

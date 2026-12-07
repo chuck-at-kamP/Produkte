@@ -58,6 +58,10 @@ function wc(string $method, string $path, array $query = [], ?array $body = null
         CURLOPT_USERPWD        => "$wcKey:$wcSec",
         CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
         CURLOPT_TIMEOUT        => 120,
+		CURLOPT_CAINFO         => "cert.crt",
+		CURLOPT_SSL_VERIFYHOST => 2,
+		// CURLOPT_SSL_VERIFYHOST => 0,
+		// CURLOPT_SSL_VERIFYPEER => false,
     ];
     if ($body !== null) {
         $opt[CURLOPT_POSTFIELDS] = json_encode($body, JSON_UNESCAPED_UNICODE);
@@ -104,6 +108,8 @@ function uploadImage(string $file, bool $dry): ?int
         ],
         CURLOPT_POSTFIELDS     => file_get_contents($file),
         CURLOPT_TIMEOUT        => 120,
+		CURLOPT_SSL_VERIFYHOST => 0,
+		CURLOPT_SSL_VERIFYPEER => false,
     ]);
     $res  = curl_exec($ch);
     $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
