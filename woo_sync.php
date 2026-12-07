@@ -58,10 +58,16 @@ function wc(string $method, string $path, array $query = [], ?array $body = null
         CURLOPT_USERPWD        => "$wcKey:$wcSec",
         CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
         CURLOPT_TIMEOUT        => 120,
+		// Aktiviert die Ueberpruefung des Server-Zertifikats
 		CURLOPT_CAINFO         => "cert.crt",
+		// HIER WAR DER FEHLER: Nutzen Sie CURLOPT_CAINFO fuer die Server-Validierung
+		// CURLOPT_CAINFO => '/var/www/html/Produkte/cert.crt',
 		CURLOPT_SSL_VERIFYHOST => 2,
+		CURLOPT_SSL_VERIFYPEER => true, 
 		// CURLOPT_SSL_VERIFYHOST => 0,
 		// CURLOPT_SSL_VERIFYPEER => false,
+		// CURLOPT_SSLCERT        => __DIR__ . '/cert.crt', # Pfad sollte absolut sein, sonst PROBLEME.
+		// CURLOPT_SSLCERT        => 'cert.crt',
     ];
     if ($body !== null) {
         $opt[CURLOPT_POSTFIELDS] = json_encode($body, JSON_UNESCAPED_UNICODE);
@@ -102,6 +108,7 @@ function uploadImage(string $file, bool $dry): ?int
         CURLOPT_POST           => true,
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_USERPWD        => "$wpUser:$wpPass",
+		CURLOPT_CAINFO => '/var/www/html/Produkte/cert.crt',
         CURLOPT_HTTPHEADER     => [
             'Content-Type: ' . $mime,
             'Content-Disposition: attachment; filename="' . basename($file) . '"',

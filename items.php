@@ -37,6 +37,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $log->info(__LINE__ . " $app ---------- Build Html -----------------");
 // ---------- Get ENUMs from Database for select options. 
+if(!isset($selected['category'])) { $selected['category'] = ''; }
+$enums = $data->getEnums($selected['category'],$init->getConfig('subcategory'));
+Logger::debug(__LINE__ . " $app Enums: " . json_encode($enums));
+
 $enum = ['category','gender','subcategory','state'];
 $item = $data->init_items($item);				// Errors "Undefined array key"
 $selected = $data->init_selected($selected);
