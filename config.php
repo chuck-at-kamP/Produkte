@@ -6,9 +6,9 @@ return array(
 	'bar' => '/var/www/html/Produkte/barcodes',
 	'dbuser' => array(
 		'dbhost' => 'localhost',
-		'dbname' => 'xx',
+		'dbname' => 'db44568',
 		'dbuser' => 'zeiterfassung',
-		'dbpass' => 'xx'
+		'dbpass' => 'ze-kIste-139'
 	),
 	'sqluser' => array(
 		# 'users_query' => 'SELECT id, password, fullname FROM user WHERE username = ?'
@@ -18,7 +18,7 @@ return array(
 		'dbhost' => 'localhost',
 		'dbname' => 'produkte',
 		'dbuser' => 'produkte',
-		'dbpass' => 'xx'
+		'dbpass' => 'pr-kIste-139'
 	),
 	'sql' => array(
 		// ----- Query db tables -----------

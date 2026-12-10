@@ -21,11 +21,15 @@ $action = $app;
 
 // ---- Session post: to preserve values for GUI.
 if(!isset($_SESSION['post'])) $_SESSION['post'] = []; 	// Init Session post.
+if(!isset($_SESSION['file'])) $_SESSION['file'] = []; 	// Init Session file.
 if($from !== $app) {
 	$_SESSION['post'] = [];								// Reset preserved values.
+	$_SESSION['file'] = [];								// Reset preserved values.
 }
 $post = array_merge($_SESSION['post'],$_POST);			// Post for preserved values and changed values.
+$file = array_merge($_SESSION['file'],$_FILES);			// File for preserved values and changed values.
 $_SESSION['post'] = $post;								// Preserve values in "Session Post"
+$_SESSION['file'] = $file;								// Preserve values in "Session File"
 Logger::info(__LINE__ . " $app IN Session='" . $sess . "'\n----\nPOST=" . json_encode($_POST) . "\n----\npost=" . json_encode($post) . "\n-----");
 
 // ---- Submit wird im POST in index.php ausgewertet ----
@@ -43,7 +47,8 @@ $data = new App($db,$error,$init->getConfig());
 if ($_SERVER['REQUEST_METHOD'] === 'POST') { // Handle new item creation
 
 	if(isset($_POST['submit_edit']) && $_POST['submit_edit'] === 'save') {	// Save Item
-		$data->insertArtikel($post,$_FILES);
+		// $data->insertArtikel($post,$_FILES);
+		$data->insertArtikel($post,$file);
 	}
 	if(isset($_POST['submit_category']) && $_POST['submit_category'] === 'changed') { // Change Category
 		$selected['category'] = $_POST['category'];

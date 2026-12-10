@@ -100,7 +100,8 @@ class App {
 		} else {
 			$this->err->setValues(__LINE__, [false,"warning","change.php::Update","Kein Feld zum Ändern vorhanden!","",null]);
 		}
-		Logger::debug(__LINE__ . " App::insertArtikel() - Upload " . json_encode($_FILES['image']));
+		// Logger::debug(__LINE__ . " App::insertArtikel() - Upload " . json_encode($_FILES['image']));
+		Logger::debug(__LINE__ . " App::insertArtikel() - Upload " . json_encode($file['image']));
 		$this->uploadImage($file);
 
 		Logger::debug(__LINE__ . " App::insertArtikel() - Item ändern, ==============================================");
@@ -119,7 +120,7 @@ class App {
 		} else {
 			$this->err->setValues(__LINE__, [false,"warning","change.php::Update","Kein Feld zum Ändern vorhanden!","",null]);
 		}
-		// Logger::debug(__LINE__ . " App::updateArtikel() - Upload Image " . json_encode($file['image']));
+		Logger::debug(__LINE__ . " App::updateArtikel() - Upload Image " . json_encode($file['image']));
 		// Logger::debug(__LINE__ . " App::updateArtikel() - Upload Image changed " . json_encode($changed_values['image']));
 		$this->uploadImage($file);
 
@@ -177,7 +178,7 @@ class App {
 	}
 	private function uploadImage($file) {
 		if(isset($file['image']) && $file['image']['error'] === UPLOAD_ERR_OK) {
-			Logger::info(__LINE__ . " $app - Upload file " . $file['image']['tmp_name']);
+			Logger::info(__LINE__ . " App::uploadImage() - Upload file " . $file['image']['tmp_name']);
 			try {
 				Logger::debug(__LINE__ . " App::uploadImage() - Aufruf Upload() ");
 				$up = new Upload(null,$file['image']);

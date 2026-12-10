@@ -7,7 +7,7 @@
 <div class="present_container"><table class="present">
 	<tr><td colspan=2><h2><?php echo $item['name'];?></h2></td></tr>
 	<tr>
-		<td><img src="uploads/<?php echo $item['image'];?>" alt="Produktbild"></td>
+		<td><img width=90% src="uploads/<?php echo $item['image'];?>" alt="Produktbild"></td>
 		<td><p><?php echo $item['short'];?></p>
 			Preis: <span id="price"><?php echo $item['price'];?></span><br><br>
 			Bestand: <span id="stock"><?php echo $item['stock'];?></span>
