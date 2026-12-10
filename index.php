@@ -5,32 +5,12 @@
 require_once __DIR__ . "/src/App.php";
 require_once __DIR__ . "/src/Upload.php";
 
-require __DIR__ . '/autoload.php';
-use MK\Logger;
-use MK\Helper;
-use MK\Init;
-
-$app = 'index.php';
-[$sess,$error,$db,$init] = Init::initialize($app);
-$log = $GLOBALS['log'];
-
-$log->info(__LINE__ . " $app ---------- Post Handling -----------------");
-$user = $sess->getFullname();
-$from = $sess->getFrom();
-$action = $app;
-
-// ---- Session post: to preserve values for GUI.
-if(!isset($_SESSION['post'])) $_SESSION['post'] = []; 	// Init Session post.
-if($from !== $app) {
-	$_SESSION['post'] = [];								// Reset preserved values.
-}
-$post = array_merge($_SESSION['post'],$_POST);			// Post for preserved values and changed values.
-$_SESSION['post'] = $post;								// Preserve values in "Session Post"
-Logger::info(__LINE__ . " $app IN Session='" . $sess . "'\n----\nPOST=" . json_encode($_POST) . "\n----\npost=" . json_encode($post) . "\n-----");
+$app = 'Produkte/index.php';
+include __DIR__ . '/../../MkCommon/Include.php';
 
 // ---- Submit wird im POST in index.php ausgewertet ----
 // action "index.php"
-// submit_category "changed"  - Category geändert, Subcategory anpassen.
+// submit_category "changed"  - Category geaendert, Subcategory anpassen.
 // submit_edit "save"         - Daten sichern.
 // ------------------------------------------------------
 
@@ -39,7 +19,8 @@ $item = [];		// New Item
 $selected = []; // Selected from lists.
 
 $log->info(__LINE__ . " $app ---------- Application -----------------");
-$data = new App($db,$error,$init->getConfig());
+$config_app = $init->getConfigFromFile('config-app');
+$data = new App($db,$error,$config_app);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') { // Handle new item creation
 
 	if(isset($_POST['submit_edit']) && $_POST['submit_edit'] === 'save') {	// Save Item
@@ -55,10 +36,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') { // Handle new item creation
 $log->info(__LINE__ . " $app ---------- Build Html -----------------");
 
 // ---------- Get ENUMs from Database for select options. 
-$enums = $data->getEnums($selected['category'],$init->getConfig('subcategory'));
-Logger::debug(__LINE__ . " $app Enums: " . json_encode($enums));
+$enums = $data->getEnums($selected['category'],$config_app['subcategory']);
+$log->debug(__LINE__ . " $app Enums: " . json_encode($enums));
 
-$enum = ['category','gender','subcategory','state'];
+$enum_cat = ['category','subcategory'];
+$enum = ['gender','state'];
 $item = $data->init_items($item);	// Errors "Undefined array key"
 
 $button_name  = "Sichern";
@@ -66,7 +48,7 @@ $button_value = "save";
 ?>
 
 <!-- ========================= HTML ========================= -->
-<?php include 'src/head.php' ?>
+<?php include __DIR__ . '/../../MkCommon/head.php' ?>
 <table class="content">
     <tr><td class="title" colspan=2><h1>Einrichten</h1></td></tr>
 <!-- ======================== Fehlerausgabe ======================================= -->
@@ -78,5 +60,5 @@ $button_value = "save";
 	</td></tr>
 <!-- ======================================================== -->
 </table>
-<?php include 'src/foot.php' ?>
+<?php include __DIR__ . '/../../MkCommon/foot.php' ?>
 

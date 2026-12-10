@@ -3,13 +3,9 @@
  * Vergleicht Produkte aus der Tabelle items mit den WooCommerce-Produkten.
  * Aufruf im Browser; benötigt WC_URL, WC_KEY und WC_SECRET als Umgebungsvariablen.
  */
-require __DIR__ . '/autoload.php';
 
-use MK\Init;
-
-$app = 'woo_diff.php';
-[$sess, $error, $db] = Init::initialize($app);
-$user = $sess->getFullname();
+$app = 'Produkte/woo_diff.php';
+include __DIR__ . '/../../MkCommon/Include.php';
 
 function h(mixed $value): string
 {
@@ -30,12 +26,15 @@ function wcGet(string $url, string $key, string $secret, array $query): array
     $ch = curl_init($url . '?' . http_build_query($query));
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_USERPWD => "$key:$secret",
-        CURLOPT_HTTPAUTH => CURLAUTH_BASIC,
-        CURLOPT_HTTPHEADER => ['Accept: application/json'],
-        CURLOPT_TIMEOUT => 60,
+        CURLOPT_USERPWD        => "$key:$secret",
+        CURLOPT_HTTPAUTH       => CURLAUTH_BASIC,
+        CURLOPT_HTTPHEADER     => ['Accept: application/json'],
+        CURLOPT_TIMEOUT        => 60,
+		CURLOPT_CAINFO         => __DIR__ . "/cert.crt",
         CURLOPT_SSL_VERIFYHOST => 2,
         CURLOPT_SSL_VERIFYPEER => true,
+		// CURLOPT_SSL_VERIFYHOST => 0,
+		// CURLOPT_SSL_VERIFYPEER => false,
     ]);
 
     $response = curl_exec($ch);
@@ -88,10 +87,12 @@ $differences = [];
 $errorMessage = null;
 $itemCount = 0;
 $comparedCount = 0;
+$config_app = $init->getConfigFromFile('config-app');
+$config_db  = $init->getConfigFromFile('config-db');
 
 try {
-    $config = include __DIR__ . '/config.php';
-    $dbConfig = $config['db'];
+    $dbConfig = $config_db['db'];
+    $wcConfig = $config_app['wc'];
     $pdo = new PDO(
         sprintf(
             'mysql:host=%s;dbname=%s;charset=utf8mb4',
@@ -105,9 +106,9 @@ try {
     $items = $pdo->query('SELECT * FROM items ORDER BY id')->fetchAll();
     $itemCount = count($items);
 
-    $baseUrl = rtrim(envValue('WC_URL'), '/');
-    $wcKey = envValue('WC_KEY');
-    $wcSecret = envValue('WC_SECRET');
+    $baseUrl = rtrim($wcConfig['WC_URL'], '/');
+    $wcKey = $wcConfig['WC_KEY'];
+    $wcSecret = $wcConfig['WC_SECRET'];
     $wooProducts = fetchWooProducts($baseUrl, $wcKey, $wcSecret);
 
     $wooBySku = [];
@@ -158,8 +159,8 @@ try {
                     ? ''
                     : number_format((float)$product['regular_price'], 2, '.', ''),
             ],
-            'Kurzbeschreibung' => [(string)$item['short'], (string)($product['short_description'] ?? '')],
-            'Beschreibung' => [(string)$item['description'], (string)($product['description'] ?? '')],
+            //'Kurzbeschreibung' => [(string)$item['short'], (string)($product['short_description'] ?? '')],
+            //'Beschreibung' => [(string)$item['description'], (string)($product['description'] ?? '')],
             'Lagerverwaltung' => ['true', !empty($product['manage_stock']) ? 'true' : 'false'],
             'Bestand' => [(string)$item['stock'], (string)($product['stock_quantity'] ?? '')],
             'Status' => ['publish', (string)($product['status'] ?? '')],
@@ -233,7 +234,7 @@ try {
     $errorMessage = $exception->getMessage();
 }
 ?>
-<?php include __DIR__ . '/src/head.php'; ?>
+<?php include __DIR__ . '/../../MkCommon/head.php' ?>
 <main class="content">
     <h1>WooCommerce-Abgleich</h1>
     <?php if ($errorMessage !== null): ?>
@@ -248,7 +249,7 @@ try {
                 <table class="data">
                     <thead>
                         <tr>
-                            <th>DB-ID</th>
+                            <th>ID</th>
                             <th>SKU</th>
                             <th>Feld</th>
                             <th>Datenbank</th>
@@ -271,4 +272,5 @@ try {
         <?php endif; ?>
     <?php endif; ?>
 </main>
-<?php include __DIR__ . '/src/foot.php'; ?>
+<?php include __DIR__ . '/../../MkCommon/foot.php' ?>
+

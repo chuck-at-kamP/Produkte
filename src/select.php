@@ -1,7 +1,7 @@
 <?php
-require __DIR__ . '/../autoload.php';
-use MK\Helper;
-use MK\Logger;
+require '/var/www/MkCommon/src/autoload.php';
+use MkCommon\Helper;
+use MkCommon\Logger;
 ?>
 <!-- ======================= Bestehende Items auswählen ======================= -->
 

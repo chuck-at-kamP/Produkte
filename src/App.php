@@ -1,10 +1,10 @@
 <?php
-require __DIR__ . '/../autoload.php';
+require_once '/var/www/MkCommon/src/autoload.php';
 require_once __DIR__ . "/Upload.php";
-use MK\Logger;
-use MK\Barcode;
-use MK\DBT;
-use MK\Error;
+use MkCommon\Logger;
+use MkCommon\Barcode;
+use MkCommon\DBT;
+use MkCommon\Error;
 
 class App {
 

@@ -1,6 +1,6 @@
 <?php
-require __DIR__ . '/../autoload.php';
-use MK\Helper;
+require '/var/www/MkCommon/src/autoload.php';
+use MkCommon\Helper;
 ?>
 <!-- ====================== Anzeige ========================= -->
 <!-- Benötigt: - $item[] -->
@@ -21,7 +21,9 @@ use MK\Helper;
 	<tr><td>Gender:</td><td class="val"><?php echo Helper::e($item['gender']); ?></td>
 		<td>Zustand:</td><td class="val"><?php echo Helper::e($item['state']); ?></td></tr>
 	<tr><td>Angelegt:</td><td class="val"><?php echo Helper::e($item['created_at']); ?></td>
-		<td>Geändert:</td><td class="val"><?php echo Helper::e($item['updated_at']); ?></td></tr>
+		<td>Geaendert:</td><td class="val"><?php echo Helper::e($item['updated_at']); ?></td></tr>
+	<tr><td>Angebote:</td><td class="val"><?php echo Helper::e($item['offer']); ?></td>
+		<td>Online:</td><td class="val"><?php echo Helper::e($item['online']); ?></td></tr>
 </table>
 </div>
 

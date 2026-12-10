@@ -3,31 +3,16 @@
  * stock.php - Show and change fields "offer", "online" and "stock" in a list.
  */
 require_once __DIR__ . "/src/App.php";
-require __DIR__ . '/autoload.php';
-use MK\Logger;
-use MK\Helper;
-use MK\Init;
 
-$app = 'stock.php';
-[$sess,$error,$db,$init] = Init::initialize($app);
-$log = $GLOBALS['log'];
+$app = 'Produkte/stock.php';
+include __DIR__ . '/../../MkCommon/Include.php';
 
-$log->info(__LINE__ . " $app ---------- Post Handling -----------------");
-$action = $app;
-$user = $sess->getFullname();
-$from = $sess->getFrom();
 $selected = [];
 $items    = [];
 $item     = [];
 
-// ---- Session post: to preserve values for GUI.
-if(!isset($_SESSION['post'])) $_SESSION['post'] = []; 	// Init Session post.
-if($from !== $app) { $_SESSION['post'] = []; } 			// Reset preserved values.
-$post = array_merge($_SESSION['post'],$_POST);			// Post for preserved values and changed values.
-$_SESSION['post'] = $post;								// Preserve values in "Session Post"
-Logger::info(__LINE__ . " $app IN Session='" . $sess . "'\n----\nPOST=" . json_encode($_POST) . "\n----\npost=" . json_encode($post) . "\n-----");
-
-$data = new App($db,$error,$init->getConfig());
+$config_app = $init->getConfigFromFile('config-app');
+$data = new App($db,$error,$config_app);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 	if(isset($_POST['submit_edit']) && $_POST['submit_edit'] === 'change') {
@@ -35,7 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 	}
 
 	[$items,$selected] = $data->filter($post);
-	Logger::info(__LINE__ . " $app Items: " . json_encode($items));
+	$log->debug(__LINE__ . " $app Items: " . json_encode($items));
 }
 $log->info(__LINE__ . " $app ---------- Build Html -----------------");
 // ---------- Get ENUMs from Database for select options. 
@@ -44,15 +29,16 @@ $item = $data->init_items($item);				// Errors "Undefined array key"
 $selected = $data->init_selected($selected);
 if(!isset($selected['stock_ja']) and !isset($selected['stock_no']) and !isset($selected['stock_all'])) $selected['stock_ja'] = true;
 
-$enums = $data->getEnums($selected['category'],$init->getConfig('subcategory'));
-Logger::debug(__LINE__ . " $app Enums: " . json_encode($enums));
+$enums = $data->getEnums($selected['category'],$config_app['subcategory']);
+$log->debug(__LINE__ . " $app Enums: " . json_encode($enums));
 
 $button_value = "change";
 $button_name = "Ändern";
+$log->debug(__LINE__ . " $app User: $user");
 ?>
 
 <!-- ========================= HTML ========================= -->
-<?php include 'src/head.php' ?>
+<?php include __DIR__ . '/../../MkCommon/head.php' ?>
 <table class="content">
     <tr><td class="title" colspan=2><h1>Bestand</h1></td></tr>
 <!-- ======================== Fehlerausgabe ======================================= -->
@@ -112,7 +98,7 @@ $button_name = "Ändern";
 	*/
 
 		$check = 'checked';
-		Logger::debug(__LINE__ . " $app Id=" . $item['id'] . ", Offer=" . $item['offer'] . ", Online=" . $item['online']);
+		$log->debug(__LINE__ . " $app Id=" . $item['id'] . ", Offer=" . $item['offer'] . ", Online=" . $item['online']);
 		$id="offer_" . $item['id'];
 		echo "<td><input type=\"checkbox\" id=\"".$id."\" name=\"".$id."\" onClick=\"add('".$id."');check('".$id."');\" ";
 		if(isset($item['offer']) AND $item['offer'] === 1) {
@@ -140,5 +126,5 @@ $button_name = "Ändern";
 	</td></tr>
 <!-- ======================================================== -->
 </table>
-<?php include 'src/foot.php' ?>
+<?php include __DIR__ . '/../../MkCommon/foot.php' ?>
 
