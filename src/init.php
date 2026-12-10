@@ -1,11 +1,11 @@
 <?php
 /* init.php: Initialize all main PHP files */
-require __DIR__ . '/../autoload.php';
-use MK\DBT;
-use MK\Error;
-use MK\Helper;
-use MK\Logger;
-use MK\Session;
+require '/var/www/MkCommon/src/autoload.php';
+use MkCommon\DBT;
+use MkCommon\Error;
+use MkCommon\Helper;
+use MkCommon\Logger;
+use MkCommon\Session;
 $config = include __DIR__ . '/../config.php';
 
 Logger::$LOGFILE = $config['log'];

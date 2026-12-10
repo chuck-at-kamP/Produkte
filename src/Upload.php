@@ -1,6 +1,6 @@
 <?php
-require __DIR__ . '/../autoload.php';
-use MK\Logger;
+require '/var/www/MkCommon/src/autoload.php';
+use MkCommon\Logger;
 
 class Upload {
 

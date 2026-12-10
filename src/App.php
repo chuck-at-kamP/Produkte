@@ -1,10 +1,10 @@
 <?php
-require __DIR__ . '/../autoload.php';
+require_once '/var/www/MkCommon/src/autoload.php';
 require_once __DIR__ . "/Upload.php";
-use MK\Logger;
-use MK\Barcode;
-use MK\DBT;
-use MK\Error;
+use MkCommon\Logger;
+use MkCommon\Barcode;
+use MkCommon\DBT;
+use MkCommon\Error;
 
 class App {
 
@@ -107,6 +107,32 @@ class App {
 		Logger::debug(__LINE__ . " App::insertArtikel() - Item ändern, ==============================================");
 	}
 
+	public function updateList($post,$file) {
+		$config = $this->config;
+		Logger::debug(__LINE__ . " App::updateList() - Item ändern, ==============================================");
+		Logger::debug(__LINE__ . " App::updateList() - Item ändern, POST=" . json_encode($post) . ", FILES=" . json_encode($file));
+		$changed_values = $this->modifyChangedValues($post,$file);
+		if($changed_values) {
+			$sorted = $this->sortList($changed_values);
+			Logger::debug(__LINE__ . " App::updateList() - Changed=" . json_encode($changed_values) . ", Sorted=" . json_encode($sorted));
+			foreach($sorted as $key => $val) {
+				$this->updateValues($key, $val);
+			}
+		} else {
+			$this->err->setValues(__LINE__, [false,"warning","change.php::Update","Kein Feld zum Ändern vorhanden!","",null]);
+		}
+		Logger::debug(__LINE__ . " App::updateList() - Item ändern, ==============================================");
+	}
+
+	private function sortList($changed_values) {
+		$sorted = [];
+		foreach($changed_values as $k => $v) {		// offer_4 = 1, stock_6 = 4
+			[$field,$id] = explode('_', $k);
+			$sorted[$id][$field] =  $v;				// $sorted[4][offer] = 1; $sorted[6][stock] = 4;
+		}
+		return $sorted;
+	}
+
 	public function updateArtikel($post,$file) {
 		$config = $this->config;
 		Logger::debug(__LINE__ . " App::updateArtikel() - Item ändern, ==============================================");
@@ -133,6 +159,7 @@ class App {
 		unset($changed_values['action']);
 		unset($changed_values['submit_edit']);
 		unset($changed_values['submit_category']);
+		unset($changed_values['testcb_6']);
 		// Logger::debug(__LINE__ . " App::modifyChangedValues() sold=" . $post['sold']);
 		// if(isset($post['sold'])) Logger::debug("isset() OK"); else Logger::debug("isset() NOK");
 		// if(empty($post['sold'])) Logger::debug("empty() OK"); else Logger::debug("empty() NOK");

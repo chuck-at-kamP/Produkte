@@ -3,6 +3,22 @@
    	<input type="hidden" name="action" value="<?php echo $action; ?>">
    	<input type="hidden" name="id" value="<?php echo $item['id']; ?>">
 <table class="edit">
+
+	<!-- Category and Subcategory -->
+	<tr><?php foreach($enum_cat as $cat) { ?>
+	    <td class="input"><label><?php echo ucfirst($cat); echo " * "; ?>
+		<td><select name="<?php echo $cat; ?>"
+			<?php 
+				if($cat === 'category') echo "onchange=\"addSubmit('$cat',this);\" required";
+				else if($cat === 'subcategory') echo "onchange=\"addSelect('$cat');\" required"; 
+			?>>
+		<option value=""></option>
+	<?php foreach($enums[$cat] as $e) { ?>
+		<option value="<?php echo $e; ?>" <?php if($e === $item[$cat]) { echo "selected"; } ?>><?php echo $e; ?></option>
+	<?php } ?>
+	</select></td>
+	<?php } ?></tr>
+
         <tr><td class="input"><label>Name * : </label></td><td>
 			<input type="text" name="name" required placeholder="z.B. Jeanshose, blau" 
 				value="<?php echo $item['name']; ?>" onChange="add('name')">
@@ -52,6 +68,20 @@
 	<?php } ?>
 	</select></td><?php if($i % 2 == 0) { echo "\n\t</tr>\n"; } ?>
 <?php } ?>
+<!-- ======================= DB "offer" and "online" ============================ -->
+<?php
+	$check = 'checked';
+	$log->debug(__LINE__ . " $app Id=" . $item['id'] . ", Offer=" . $item['offer'] . ", Online=" . $item['online']); ?>
+	<td class="input"><label> Angebot: </label></td><td><input type="checkbox" id="offer" name="offer" onClick="add('offer');check('offer');"
+		<?php if(isset($item['offer']) AND $item['offer'] === 1) { echo "value=\"1\" " . $check; } 
+		else { echo "value=\"0\""; } ?>
+		></td>
+		<td class="input"><label> Online: </label></td><td><input type="checkbox" id="online" name="online" onClick="add('online');check('online');"
+		<?php if(isset($item['online']) AND $item['online'] === 1) { echo "value=\"1\" " . $check; } 
+		else { echo "value=\"0\""; } ?>
+		></td></tr>
+
+<!-- ---------------------- Submit -------------------- -->
 	<tr><td class="button" colspan=4>
 		<button type="submit" name="submit_edit" value="<?php echo $button_value;?>"><?php echo $button_name;?></button>
 	</td></tr>
