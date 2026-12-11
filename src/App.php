@@ -159,7 +159,13 @@ class App {
 		unset($changed_values['action']);
 		unset($changed_values['submit_edit']);
 		unset($changed_values['submit_category']);
-		unset($changed_values['testcb_6']);
+		unset($changed_values['username']);
+		unset($changed_values['password']);
+		unset($changed_values['filter']);
+		unset($changed_values['in_stock']);
+		unset($changed_values['select_item']);
+		unset($changed_values['choose']);
+		// unset($changed_values['testcb_6']);
 		// Logger::debug(__LINE__ . " App::modifyChangedValues() sold=" . $post['sold']);
 		// if(isset($post['sold'])) Logger::debug("isset() OK"); else Logger::debug("isset() NOK");
 		// if(empty($post['sold'])) Logger::debug("empty() OK"); else Logger::debug("empty() NOK");

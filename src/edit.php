@@ -1,7 +1,7 @@
 
 <form method="post" id="edit-form" action="<?php echo $action;?>" onSubmit="beforeSubmit()" enctype="multipart/form-data">
-   	<input type="hidden" name="action" value="<?php echo $action; ?>">
-   	<input type="hidden" name="id" value="<?php echo $item['id']; ?>">
+   	<input type="hidden" id="action" name="action" value="<?php echo $action; ?>">
+   	<input type="hidden" id="id" name="id" value="<?php echo $item['id']; ?>">
 <table class="edit">
 
 	<!-- Category and Subcategory -->

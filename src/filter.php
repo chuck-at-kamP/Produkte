@@ -8,6 +8,7 @@
 	- $selected['category']
 	- $selected['subcategory']
 -->
+<?php require_once __DIR__ . "/../../../MkCommon/src/Helper.php"; use MkCommon\Helper; ?>
 <div class="filter_container">
 <form method="post" action="<?php echo $action;?>">
 <table class="filter">
@@ -23,7 +24,7 @@
 		<td>
 		<select name="subcategory">
 	<?php foreach($enums['subcategory'] as $e) { ?>
-		<option value="<?php echo $e; ?>" <?php if($e === $selected['subcategory']) { echo "selected"; } ?>><?php echo $e; ?></option>
+		<option value="<?php echo $e; ?>" <?php if($e === $selected['subcategory']) { echo "selected"; } ?>><?php echo Helper::e($e); ?></option>
 	<?php } ?>
 	</select>
 	</td></tr>

@@ -31,10 +31,10 @@ function wcGet(string $url, string $key, string $secret, array $query): array
         CURLOPT_HTTPHEADER     => ['Accept: application/json'],
         CURLOPT_TIMEOUT        => 60,
 		CURLOPT_CAINFO         => __DIR__ . "/cert.crt",
-        CURLOPT_SSL_VERIFYHOST => 2,
-        CURLOPT_SSL_VERIFYPEER => true,
-		// CURLOPT_SSL_VERIFYHOST => 0,
-		// CURLOPT_SSL_VERIFYPEER => false,
+        // CURLOPT_SSL_VERIFYHOST => 2,
+        // CURLOPT_SSL_VERIFYPEER => true,
+		CURLOPT_SSL_VERIFYHOST => 0,
+		CURLOPT_SSL_VERIFYPEER => false,
     ]);
 
     $response = curl_exec($ch);
@@ -114,9 +114,16 @@ try {
     $wooBySku = [];
     foreach ($wooProducts as $product) {
         $sku = (string)($product['sku'] ?? '');
-        if (preg_match('/^item-\d+$/', $sku)) {
-            $wooBySku[$sku] = $product;
-        }
+		// $log->debug(__LINE__ . " $app Product item=" . $sku . "\ndata=" . json_encode($product) . "\n");
+		$log->debug(__LINE__ . " $app Product item=" . $sku . ", name=" . $product['name'] );
+
+		// chuck, die nur in WooCommerce vorhandenen Produkte wurden nicht angezeigt.
+        //if (preg_match('/^item-\d+$/', $sku)) {
+        //    $wooBySku[$sku] = $product;
+        //}
+        if (!empty($sku)) {
+        	$wooBySku[$sku] = $product;
+		}
     }
 
     $dbIds = [];
@@ -151,6 +158,20 @@ try {
         }
         $comparedCount++;
 
+		// chuck, In WooCommerce sind die Beschreibungen in "<p>...</p>" eingebettet.
+		//        ich entferne alle Html-Tags aus Kurzbeschreibung und Beschreibung.
+		$item_short = rtrim(preg_replace('#\<(.*?)\>#', '', $item['short']));
+		$prod_short = rtrim(preg_replace('#\<(.*?)\>#', '', $product['short_description']));
+		$item_descr = rtrim(preg_replace('#\<(.*?)\>#', '', $item['description']));
+		$prod_descr = rtrim(preg_replace('#\<(.*?)\>#', '', $product['description']));
+		// $item_short = preg_replace('#\n#', '--', $item_short);
+		// $prod_short = preg_replace('#\n#', '--', $prod_short);
+		// $item_descr = preg_replace('#\n#', '--', $item_descr);
+		// $prod_descr = preg_replace('#\n#', '--', $prod_descr);
+
+		// chuck, replace one+ white spaces with one white space:
+		$item_descr = preg_replace('#\s+#', ' ', $item_descr);
+		$prod_descr = preg_replace('#\s+#', ' ', $prod_descr);
         $expectedFields = [
             'Name' => [(string)$item['name'], (string)($product['name'] ?? '')],
             'Preis' => [
@@ -159,8 +180,11 @@ try {
                     ? ''
                     : number_format((float)$product['regular_price'], 2, '.', ''),
             ],
-            //'Kurzbeschreibung' => [(string)$item['short'], (string)($product['short_description'] ?? '')],
-            //'Beschreibung' => [(string)$item['description'], (string)($product['description'] ?? '')],
+			// chuck, In WooCommerce sind die Beschreibungen in "<p>...</p>" eingebettet.
+            'Kurzbeschreibung' => [(string)$item_short, (string)($prod_short ?? '')],
+            'Beschreibung' => [(string)$item_descr, (string)($prod_descr ?? '')],
+            // 'Kurzbeschreibung' => [(string)$item['short'], (string)($product['short_description'] ?? '')],
+            // 'Beschreibung' => [(string)$item['description'], (string)($product['description'] ?? '')],
             'Lagerverwaltung' => ['true', !empty($product['manage_stock']) ? 'true' : 'false'],
             'Bestand' => [(string)$item['stock'], (string)($product['stock_quantity'] ?? '')],
             'Status' => ['publish', (string)($product['status'] ?? '')],
@@ -187,6 +211,8 @@ try {
         $expectedImage = basename((string)($item['image'] ?? ''));
         $wooImageUrl = (string)($product['images'][0]['src'] ?? '');
         $actualImage = $wooImageUrl !== '' ? rawurldecode(basename((string)parse_url($wooImageUrl, PHP_URL_PATH))) : '';
+		// chuck, WooCommerce hat im Bildnamen "scaled", z.B. bild.jpg - bild-scaled.jpg
+		$actualImage = str_replace("-scaled","",$actualImage);
         $expectedFields['Bild'] = [$expectedImage, $actualImage];
 
         $metaData = [];
@@ -206,7 +232,9 @@ try {
         }
 
         foreach ($expectedFields as $field => [$expected, $actual]) {
+			$log->debug(__LINE__ . " $app Compare expected=" . $expected . ", actual=" . $actual . "!");
             if ($expected !== $actual) {
+				$log->debug(__LINE__ . " $app Not equal!");
                 $differences[] = [
                     'id' => $item['id'],
                     'sku' => $sku,

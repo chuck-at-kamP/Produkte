@@ -64,10 +64,10 @@ function wc(string $method, string $path, array $query = [], ?array $body = null
 		CURLOPT_CAINFO         => "cert.crt",
 		// HIER WAR DER FEHLER: Nutzen Sie CURLOPT_CAINFO fuer die Server-Validierung
 		// CURLOPT_CAINFO => '/var/www/html/Produkte/cert.crt',
-		CURLOPT_SSL_VERIFYHOST => 2,
-		CURLOPT_SSL_VERIFYPEER => true, 
-		// CURLOPT_SSL_VERIFYHOST => 0,
-		// CURLOPT_SSL_VERIFYPEER => false,
+		// CURLOPT_SSL_VERIFYHOST => 2,
+		// CURLOPT_SSL_VERIFYPEER => true, 
+		CURLOPT_SSL_VERIFYHOST => 0,
+		CURLOPT_SSL_VERIFYPEER => false,
 		// CURLOPT_SSLCERT        => __DIR__ . '/cert.crt', # Pfad sollte absolut sein, sonst PROBLEME.
 		// CURLOPT_SSLCERT        => 'cert.crt',
     ];
@@ -144,8 +144,10 @@ function deleteMedia(int $id): void
         CURLOPT_USERPWD        => "$wpUser:$wpPass",
         CURLOPT_TIMEOUT        => 120,
         CURLOPT_CAINFO         => __DIR__ . '/cert.crt',
-        CURLOPT_SSL_VERIFYHOST => 2,
-        CURLOPT_SSL_VERIFYPEER => true,
+        // CURLOPT_SSL_VERIFYHOST => 2,
+        // CURLOPT_SSL_VERIFYPEER => true,
+		CURLOPT_SSL_VERIFYHOST => 0,
+		CURLOPT_SSL_VERIFYPEER => false,
     ]);
     $res  = curl_exec($ch);
     $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
