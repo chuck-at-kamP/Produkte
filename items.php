@@ -40,6 +40,7 @@ $log->debug(__LINE__ . " $app Enums: " . json_encode($enums));
 <?php include __DIR__ . '/../../MkCommon/head.php' ?>
 <table class="content">
     <tr><td class="title" colspan=2><h1>Anzeigen</h1></td></tr>
+	<tr><td colspan=2><a href="preisschild.php">Info- und Preisschild erstellen</a></td></tr>
 <!-- ======================== Fehlerausgabe ======================================= -->
 	<tr><td class="error" colspan=2 style="text-align:center;"><?php echo $error->getMessages(); ?></td></tr>
 	<tr><td class="error" colspan=2 style="text-align:center;"><?php echo $error->getTable(); ?></td></tr>

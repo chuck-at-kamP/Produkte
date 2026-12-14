@@ -51,6 +51,7 @@ class App {
 	public function filter($post) {
 		$db = $this->db;
 		$error = $this->err;
+		$items = [];
 		$selected = $this->init_selected([]);
 		if(isset($post['category'])) { $selected['category'] = $post['category']; }
 		if(isset($post['subcategory'])) { $selected['subcategory'] = $post['subcategory']; }
