@@ -23,11 +23,26 @@ foreach (['a4' => [595.276, 841.89], 'tag' => [226.772, 453.543]] as $format => 
 	}
 }
 
+$formatted = array_replace($item, [
+	'description' => '<p>Normal <em>kursiv</em> und <strong><em>fettkursiv</em></strong></p>'
+		. '<ul><li>Erster Punkt</li><li>Zweiter Punkt</li></ul>'
+		. '<tcpdf method="AddPage" params=""></tcpdf><img src="/nicht-vorhanden.png">',
+]);
+foreach (['a4', 'tag'] as $format) {
+	$pdf = PriceLabel::create($formatted, $format, $logo);
+	if (strpos($pdf, 'DejaVuSans-Oblique') === false ||
+		strpos($pdf, 'DejaVuSans-BoldOblique') === false ||
+		!preg_match('~/Type\s*/Pages\b[^>]*?/Count\s+1\b~', $pdf)) {
+		throw new Exception("HTML-Formatierung oder Sicherheit fehlgeschlagen: $format");
+	}
+}
+
 foreach ([
 	['barcode' => ''],
 	['barcode' => '0101000000012'],
 	['price' => null],
 	['description' => str_repeat('Ein langer Produkttext. ', 1000)],
+	['description' => '<p><strong>' . str_repeat('Ein langer Produkttext. ', 1000) . '</strong></p>'],
 ] as $changed) {
 	try {
 		PriceLabel::create(array_replace($item, $changed), 'tag', $logo);

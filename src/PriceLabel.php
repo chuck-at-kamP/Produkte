@@ -12,6 +12,51 @@ class PriceLabel {
 		return trim(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
 	}
 
+	private static function descriptionHtml($html) {
+		if (!class_exists('DOMDocument')) {
+			throw new RuntimeException('Die PHP-DOM-Erweiterung wird für HTML-Beschreibungen benötigt.');
+		}
+		$document = new DOMDocument();
+		$previous = libxml_use_internal_errors(true);
+		try {
+			$loaded = $document->loadHTML('<?xml encoding="UTF-8"><html><body>' . $html . '</body></html>', LIBXML_NONET);
+			if (!$loaded) {
+				throw new RuntimeException('Die HTML-Beschreibung konnte nicht verarbeitet werden.');
+			}
+			$body = $document->getElementsByTagName('body')->item(0);
+			if (!$body) {
+				throw new RuntimeException('Die HTML-Beschreibung konnte nicht verarbeitet werden.');
+			}
+			return self::safeHtml($body);
+		} finally {
+			libxml_clear_errors();
+			libxml_use_internal_errors($previous);
+		}
+	}
+
+	private static function safeHtml($node) {
+		$html = '';
+		$allowed = ['p', 'div', 'br', 'b', 'strong', 'i', 'em', 'u', 'ul', 'ol', 'li', 'sub', 'sup'];
+		foreach ($node->childNodes as $child) {
+			if ($child instanceof DOMText) {
+				$html .= htmlspecialchars($child->nodeValue, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+			} elseif ($child instanceof DOMElement) {
+				$tag = strtolower($child->tagName);
+				if (in_array($tag, ['script', 'style', 'iframe', 'object', 'tcpdf'], true)) {
+					continue;
+				}
+				if ($tag === 'br') {
+					$html .= '<br />';
+				} elseif (in_array($tag, $allowed, true)) {
+					$html .= '<' . $tag . '>' . self::safeHtml($child) . '</' . $tag . '>';
+				} else {
+					$html .= self::safeHtml($child);
+				}
+			}
+		}
+		return $html;
+	}
+
 	private static function barcode($value) {
 		$value = (string)$value;
 		if (!preg_match('/^\d{12,13}$/D', $value)) {
@@ -46,6 +91,7 @@ class PriceLabel {
 		$height = $isTag ? 160 : 297;
 		$logoSize = $isTag ? 20 : 42;
 		$baseFont = $isTag ? 11 : 20;
+		$description = self::descriptionHtml($item['description'] ?? '');
 
 		// Reduce text only as far as legibility permits; never silently cut content.
 		for ($font = $baseFont; $font >= 7; $font--) {
@@ -64,11 +110,15 @@ class PriceLabel {
 			foreach ([
 				[$item['name'] ?? '', 'B', $font + 3],
 				[$item['short'] ?? '', 'B', $font],
-				[$item['description'] ?? '', '', $font],
+				[$description, '', $font],
 				[number_format((float)$item['price'], 2, ',', '.') . ' €', 'B', $font + 4],
-			] as [$text, $style, $fontSize]) {
+			] as $index => [$text, $style, $fontSize]) {
 				$pdf->SetFont('dejavusans', $style, $fontSize);
-				$pdf->MultiCell($width, 0, self::text($text), 0, 'C', false, 1);
+				if ($index === 2) {
+					$pdf->writeHTMLCell($width, 0, '', '', $text, 0, 1, false, true, 'C');
+				} else {
+					$pdf->MultiCell($width, 0, self::text($text), 0, 'C', false, 1);
+				}
 				$pdf->Ln($isTag ? 1 : 3);
 			}
 			$barcodeHeight = $isTag ? 18 : 28;

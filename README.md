@@ -17,6 +17,11 @@ oder im größeren Format ausgegeben werden. Für einen direkten Menüeintrag ka
 der externen Frame-Konfiguration `/var/www/config/produkte/frame.php` die Adresse
 `/Produkte/preisschild.php` ergänzt werden.
 
+Für die Beschreibung wird die PHP-DOM-Erweiterung benötigt. Einfache HTML-Formatierungen
+wie Absätze, Zeilenumbrüche, Fett- und Kursivschrift sowie Listen werden dargestellt.
+Andere Tags werden entfernt, ihre Texte bleiben erhalten; Attribute, Bilder und
+eingebettete aktive Inhalte werden nicht übernommen.
+
 Der PDF-Test läuft mit `php tests/price_label.php`; für einen anderen TCPDF-Pfad
 kann die Umgebungsvariable `TCPDF_PATH` auf die Datei `tcpdf.php` gesetzt werden.
 
