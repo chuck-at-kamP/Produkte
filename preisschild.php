@@ -3,6 +3,7 @@ require_once __DIR__ . '/src/App.php';
 
 $app = 'Produkte/preisschild.php';
 include __DIR__ . '/../../MkCommon/Include.php';
+$frame = $init->getConfigFromFile('config-frame-web');
 
 $config_app = $init->getConfigFromFile('config-app');
 $data = new App($db, $error, $config_app);

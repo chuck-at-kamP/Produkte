@@ -1,0 +1,85 @@
+<?php
+/**
+ * change.php - Item change. Users can change existing items.
+ */
+require_once __DIR__ . "/src/App.php";
+require_once __DIR__ . "/src/Upload.php";
+
+$app = 'Produkte/web_change.php';
+include __DIR__ . '/../../MkCommon/Include.php';
+$frame = $init->getConfigFromFile('config-frame-web');
+
+$selected = [];	// Filter selected
+$items    = [];	// Items List
+$item     = [];	// Choosen Item
+
+$config_app = $init->getConfigFromFile('config-app');
+$data = new App($db,$error,$config_app);
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+
+	[$items,$selected] = $data->filter($post);
+	$log->info(__LINE__ . " $app Items: " . json_encode($items));
+
+	if(isset($_POST['submit_edit']) && $_POST['submit_edit'] === 'change') {
+		$data->updateArtikel($_POST,$_FILES);
+	}
+	$item = $data->getArtikel($post);
+}
+
+$log->info(__LINE__ . " $app ---------- Build Html -----------------");
+// ---------- Get ENUMs from Database for select options. 
+$enums = $data->getEnums($selected['category'],$config_app['subcategory']);
+$log->debug(__LINE__ . " $app Enums: " . json_encode($enums));
+
+$enum_cat = ['category','subcategory'];
+$enum = ['gender','state'];
+// $enum = ['category','gender','subcategory','state'];
+$item = $data->init_items($item);				// Errors "Undefined array key"
+$selected = $data->init_selected($selected);
+if(!isset($selected['stock_ja']) and !isset($selected['stock_no']) and !isset($selected['stock_all'])) $selected['stock_ja'] = true;
+
+$button_name  = "Ändern";
+$button_value = "change";
+?>
+
+<!-- Aussehen der Oberfläche:
+	-----------------------------------
+	Category:       | Item 1
+	Subcategory:    | Item 2
+	In Bestand:     | Item 3
+	-----------------------------------
+	Data (Darstellung wie "Einrichten")
+	-----------------------------------
+	Html
+	--------------------------
+	Bild            | Kurztext
+	--------------------------
+	Langtext (Html) | Barcode
+	-----------------------------------
+-->
+<!-- ========================= HTML ========================= -->
+<?php include __DIR__ . '/../../MkCommon/head.php' ?>
+<table class="content">
+    <tr><td class="title" colspan=2><h1>Ändern</h1></td></tr>
+<!-- ======================== Fehlerausgabe ======================================= -->
+	<tr><td class="error" colspan=2 style="text-align:center;"><?php echo $error->getMessages(); ?></td></tr>
+	<tr><td class="error" colspan=2 style="text-align:center;"><?php echo $error->getTable(); ?></td></tr>
+<!-- ======================= Show ENUMs in Select-Option ============================ -->
+	<tr><td>
+		<?php include 'src/filter.php' ?>
+	</td><td>
+<!-- ====================== Bestehende Items auswählen ======================= -->
+		<?php include 'src/select.php' ?>
+	</td></tr>
+<!-- ====================== Anzeige ========================= -->
+	<tr><td colspan=2>
+		<?php include 'src/edit.php' ?>
+	</td></tr>
+<!-- ====================== Anzeige Html ========================= -->
+	<tr><td colspan=2>
+		<?php include 'src/present.php' ?>
+	</td></tr>
+<!-- ======================================================== -->
+</table>
+<?php include __DIR__ . '/../../MkCommon/foot.php' ?>
+

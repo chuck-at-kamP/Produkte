@@ -5,8 +5,9 @@
 require_once __DIR__ . "/src/App.php";
 require_once __DIR__ . "/src/Upload.php";
 
-$app = 'Produkte/inputweb.php';
+$app = 'Produkte/web_input.php';
 include __DIR__ . '/../../MkCommon/Include.php';
+$frame = $init->getConfigFromFile('config-frame-web');
 
 // ---- Submit wird im POST in index.php ausgewertet ----
 // action "inputweb.php"
@@ -20,6 +21,7 @@ $selected = []; // Selected from lists.
 
 $log->info(__LINE__ . " $app ---------- Application -----------------");
 $config_app = $init->getConfigFromFile('config-app');
+$log->debug(__LINE__ . " $app Config App: config=" . json_encode($config_app));
 $data = new App($db,$error,$config_app);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') { // Handle new item creation
 
@@ -37,6 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') { // Handle new item creation
 $log->info(__LINE__ . " $app ---------- Build Html -----------------");
 
 // ---------- Get ENUMs from Database for select options. 
+$log->debug(__LINE__ . " $app Query Enums: from=" . $selected['category'] . ", config=" . json_encode($config_app));
 $enums = $data->getEnums($selected['category'],$config_app['subcategory']);
 $log->debug(__LINE__ . " $app Enums: " . json_encode($enums));
 

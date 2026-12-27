@@ -1,0 +1,14 @@
+
+#PLU;GROUP;DEPT;DESCRIPTION;LONG_DESCRIPTION;KP_PLU_NOTES;PRICE_1;PRICE_2;PRICE_3;PRICE_4;PRICE_5;PRICE_6;PREFERED;ON_TDE;BARCODE;
+6.014;Großmöbel;Schränke;"Kleiner Schrank";"";;0;0;0;0;0;0;0;1;;
+3.115;Elektrogeräte;Großgeräte;"Exqu. Gefrierschrank";"";"Exquisit Gefrierschrank GS111-330E weiss";16900;0;0;0;0;0;0;1;4016572412833;
+185;Elektrogeräte;Kleingeräte;"Donatmaker";"";;1490;1490;1490;1490;1490;0;0;1;4262439645184;
+158;Restposten/Aktion;Restposten/Aktion;"Duftkerze Blaubeere";"";;149;149;149;149;149;0;0;1;4047958330533;
+454;Messe;Messeware Koeln;"Regenschirm";"";;699;699;699;699;699;0;0;1;4022222142487;
+
+#CODIMENT;GROUP;DESCRIPTION;PRICE;
+2;Elektrogeräte;"Garantiebeleg erford";0;
+1;Lieferung;"Uhrzeit:";0;
+
+#CLIENT;VAT;FISCAL_CODE;NAME;ADDRESS;ZIP_CODE;CITY;DISTRICT;TLF;SDI;EMAIL;PEC;
+;"";"";"BEWIRTUNGSBELEG";"";"";"";"";"";"";"";"";

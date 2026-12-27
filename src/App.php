@@ -244,6 +244,7 @@ class App {
 
 	// ---------- Get ENUMs from Database for select options. 
 	public function getEnums($category,$subcategory) {
+		Logger::debug(__LINE__ . " Data::getEnums() - Fetch Enums for $category: " . json_encode($subcategory));
 		$enums = [];
 		$enum = ['category','gender','subcategory','state'];
 		foreach($enum as $e) {
@@ -254,6 +255,7 @@ class App {
 				} else {
 					$enums['subcategory'] = $subcategory[$enums['category'][0]];
 				}
+				Logger::debug(__LINE__ . " Data::getEnums() - Fetch Enums for $e: " . json_encode($enums['subcategory']));
 			} 
 			// ---- Füllen Category,Gender,State aus Datenbank ----
 			else {
@@ -264,6 +266,7 @@ class App {
 				$enums[$e] = $arr;
 			}
 		}
+		Logger::debug(__LINE__ . " Data::getEnums() - Return Enums: " . json_encode($enums));
 		return $enums;
 	}
 
@@ -295,6 +298,31 @@ class App {
 		array_push($result,$res_cat[$i]);
 		array_push($result,$res_all);
 		Logger::debug(__LINE__ . " App::getStats() PUSH " . $res_all['cat'] . "/" . $res_all['sub']);
+		return $result;
+	}
+	public function getStatsWeb() {
+		$result = [];
+		$ret1 = $this->db->fetch('stats_sub_web', []);
+		$res_sub = $ret1['data'];
+		$ret2 = $this->db->fetch('stats_cat_web', []);
+		$res_cat = $ret2['data'];
+		$ret3 = $this->db->fetch('stats_all_web', []);
+		$res_all = $ret3['data'];
+
+		$i = 0;
+		$old = $res_sub[0]['cat'];
+		foreach($res_sub as $rsub) {
+			$cat = $rsub['cat']; 			// get Category;
+			if($cat !== $old) {
+				array_push($result,$res_cat[$i]);
+				$i++;
+			}
+			array_push($result,$rsub);
+			$old = $cat;
+		}
+		array_push($result,$res_cat[$i]);
+		array_push($result,$res_all);
+		Logger::debug(__LINE__ . " App::getStatsWeb() PUSH " . $res_all['cat'] . "/" . $res_all['sub']);
 		return $result;
 	}
 	// -------------------------------------------------
