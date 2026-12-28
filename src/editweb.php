@@ -59,10 +59,7 @@
         <td class="input"><label>Bestand * : </label></td><td>
 			<input type="text" name="stock" placeholder="z.B. 25" value="<?php echo $item['stock']; ?>" onChange="add('stock')" required>
         </td></tr>
-        <tr><td class="input"><label>Barcode: </label></td><td colspan=3 style="text-align:left;";>
-			<input type="text" name="barcode" placeholder="Barcode" value="<?php echo $item['barcode']; ?>" disabled readonly>
-			<span> (<?php echo $item['category'];?>-<?php echo $item['subcategory'];?>-<?php echo $item['id'];?>)</span>
-        </td></tr>
+		<?php include __DIR__ . '/barcode.php'; ?>
 
 <!-- ---------------------- Submit -------------------- -->
 	<tr><td class="button" colspan=4>

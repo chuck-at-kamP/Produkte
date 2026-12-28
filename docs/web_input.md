@@ -32,13 +32,23 @@ Mit `*` markierte Felder sind im Formular Pflichtfelder.
 | **Bild** * | Bilddatei vom eigenen Gerät auswählen. Für neue Artikel ist die Auswahl erforderlich. |
 | **Preis (€)** * | Verkaufspreis in Euro; das Formular zeigt zum Beispiel `10,20` als Eingabeformat. |
 | **Bestand** * | Anzahl der aktuell verfügbaren Stücke. Als ganze Stückzahl eingeben. |
-| **Barcode** | Wird beim Anlegen automatisch erzeugt; in diesem Formular nicht änderbar. |
+| **Barcode** | **Generieren** auswählen oder **Bestehenden EAN-13 scannen** wählen und den 13-stelligen Barcode eingeben. |
 
 ## Speichern und Ergebnis
 
-Auf **Sichern** klicken. Der Artikel wird in `items` angelegt. Die Anwendung
-vergibt dabei eine interne ID und erzeugt anhand von Kategorie und
-Unterkategorie einen Barcode; dieser ist nicht manuell einzugeben.
+Auf **Sichern** klicken. Der Artikel wird in `items` angelegt. Bei
+**Generieren** erzeugt die Anwendung einen EAN-13 aus Präfix `20`,
+zweistelliger Kategorie und Unterkategorie, sechsstelliger Artikel-ID und
+Prüfziffer. Die interne Artikel-ID darf dafür höchstens 999999 sein. Die
+Nummern für Kategorien und Unterkategorien stammen aus der Konfiguration.
+Der Präfixbereich `20` bis `29` ist für interne Anwendungen vorgesehen und
+stellt keine weltweit eindeutige Produktkennung sicher.
+
+Bei **Bestehenden EAN-13 scannen** den vollständigen 13-stelligen Code
+einschließlich Prüfziffer scannen oder eintippen. Ungültige oder bereits
+vergebene Barcodes werden abgelehnt. Die Barcodegrafik wird mit dem Artikel
+angelegt. Spätere Kategorieänderungen lassen einen gespeicherten Barcode
+unverändert, auch bei älteren Artikeln.
 
 Nach dem Speichern die angezeigte Erfolgsmeldung prüfen. Der Webartikel wird
 erst durch einen separaten Synchronisationslauf in WooCommerce veröffentlicht;

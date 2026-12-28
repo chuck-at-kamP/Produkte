@@ -57,8 +57,8 @@ unter [Neuen Web-Artikel anlegen](web_input.md) beschrieben. Zusätzlich können
 hier Einkaufspreis, verkaufte Anzahl, Geschlecht und Zustand bearbeitet werden.
 Auch die Kennzeichnungen **Angebot** und **Online** sind änderbar.
 
-Der Barcode ist nicht direkt editierbar. Werden Kategorie oder Unterkategorie
-gespeichert, erzeugt die Anwendung einen Barcode neu. Eine Änderung der
+Der Barcode ist nicht direkt editierbar und bleibt beim Ändern von Kategorie
+oder Unterkategorie erhalten. Eine Änderung der
 Kategorie lädt das Formular automatisch neu; dabei können die Artikelauswahl
 oder noch nicht gespeicherte Eingaben verloren gehen. Deshalb die Kategorie
 möglichst zuerst ändern und vor dem Speichern kontrollieren, dass weiterhin der

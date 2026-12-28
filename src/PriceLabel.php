@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/BarcodeValue.php';
 
 class PriceLabelPdf extends TCPDF {
 	public function Error($message) {
@@ -62,12 +63,8 @@ class PriceLabel {
 		if (!preg_match('/^\d{12,13}$/D', $value)) {
 			throw new RuntimeException('Für dieses Produkt ist kein gültiger EAN-13-Barcode vorhanden.');
 		}
-		$sum = 0;
-		for ($i = 0; $i < 12; $i++) {
-			$sum += (int)$value[$i] * ($i % 2 === 0 ? 1 : 3);
-		}
-		$check = (10 - $sum % 10) % 10;
-		if (strlen($value) === 13 && (int)$value[12] !== $check) {
+		$check = BarcodeValue::checkDigit(substr($value, 0, 12));
+		if (strlen($value) === 13 && $value[12] !== $check) {
 			throw new RuntimeException('Die Prüfziffer des Barcodes ist ungültig.');
 		}
 		return substr($value, 0, 12) . $check;

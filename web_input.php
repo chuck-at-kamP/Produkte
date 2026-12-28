@@ -18,6 +18,9 @@ $frame = $init->getConfigFromFile('config-frame-web');
 // Init Vars
 $item = [];		// New Item
 $selected = []; // Selected from lists.
+$barcodeError = '';
+$barcodeMode = $_POST['barcode_mode'] ?? 'generate';
+if (!is_string($barcodeMode) || !in_array($barcodeMode, ['generate', 'scan'], true)) $barcodeMode = 'generate';
 
 $log->info(__LINE__ . " $app ---------- Application -----------------");
 $config_app = $init->getConfigFromFile('config-app');
@@ -27,7 +30,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') { // Handle new item creation
 
 	if(isset($_POST['submit_edit']) && $_POST['submit_edit'] === 'save') {	// Save Item
 		// $data->insertArtikel($post,$_FILES);
-		$data->insertArtikel($post,$file);
+		try {
+			$post['barcode_mode'] = $_POST['barcode_mode'] ?? 'generate';
+			$post['barcode'] = $_POST['barcode'] ?? null;
+			$data->insertArtikel($post,$file);
+		} catch (InvalidArgumentException $e) {
+			$barcodeError = $e->getMessage();
+		} catch (Throwable $e) {
+			$log->error('Artikeleingabe: ' . $e->getMessage());
+			$barcodeError = $e instanceof RuntimeException && !($e instanceof PDOException) ? $e->getMessage() : 'Der Artikel konnte nicht gespeichert werden. Bitte die Anwendungsbetreuung informieren.';
+		}
+		if ($barcodeError !== '') {
+			$item = $data->modifyChangedValues($post, $file);
+			$selected['category'] = $item['category'] ?? '';
+		}
 	}
 	if(isset($_POST['submit_category']) && $_POST['submit_category'] === 'changed') { // Change Category
 		$selected['category'] = $_POST['category'];
@@ -58,6 +74,7 @@ $button_value = "save";
 <!-- ======================== Fehlerausgabe ======================================= -->
 	<tr><td class="error" colspan=2 style="text-align:center;"><?php echo $error->getMessages(); ?></td></tr>
 	<tr><td class="error" colspan=2 style="text-align:center;"><?php echo $error->getTable(); ?></td></tr>
+	<?php if ($barcodeError !== '') { ?><tr><td class="error" colspan="2"><?php echo htmlspecialchars($barcodeError, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?> Vor erneutem Speichern prüfen, ob der Artikel bereits angelegt wurde, und das Bild erneut auswählen.</td></tr><?php } ?>
 <!-- ====================== Eingabe ========================= -->
 	<tr><td colspan=2>
 		<?php include 'src/editweb.php' ?>
