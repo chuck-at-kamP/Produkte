@@ -17,6 +17,7 @@ auf einer Wordpress Webseite zu pflegen.
 + [Statistik](web_stats.md)
 + [Bestand und Online-Angebote verwalten](stock.md)
 + [Unterschiede zu WooCommerce anzeigen](woo_diff.md)
++ [Info- und Preisschild erstellen](preisschild.md)
 
 ### Schnittstelle zur Kasse
 + [Kassenjournal importieren](kasse_import.md)
