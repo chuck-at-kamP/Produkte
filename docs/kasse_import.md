@@ -1,0 +1,131 @@
+![Logo Produkte](../html/App_Logo.png)
+
+# Kassenjournal importieren
+( [Inhalt](content.md) / Kassenjournal importieren )
+
+<table><tr>
+<td><img src="../html/App_Icon.png" width="100px"></td>
+<td>
+Das Skript <code>kasse_import.php</code> übernimmt Verkäufe und Rechnungsstornos
+aus einem Kassenjournal in die Produktdatenbank und aktualisiert die Bestände.
+</td></tr></table>
+
+## Voraussetzungen
+
+- PHP auf der Kommandozeile mit PDO MySQL; für ZIP-Dateien zusätzlich die
+  PHP-ZIP-Erweiterung.
+- Eine erreichbare MySQL- oder MariaDB-Produktdatenbank. Die Tabellen `items`
+  und `kasse_journal_events` müssen InnoDB verwenden.
+- Das PLU-Feld `items.plu` muss vorhanden sein; gegebenenfalls einmalig
+  `sql/plu.sql` ausführen. Einmalig `sql/kasse.sql` für das Importprotokoll
+  ausführen. Beide SQL-Dateien wählen die Datenbank `produkte` aus; bei einem
+  anderen Datenbanknamen die Anweisungen entsprechend anpassen.
+- Eine aktuelle Datenbanksicherung vor dem ersten Einsatz. `items` und
+  `kasse_journal_events` immer gemeinsam sichern und wiederherstellen.
+
+Das Skript liest die Datenbankverbindung aus Umgebungsvariablen, nicht aus
+den PHP-Konfigurationsdateien der Webanwendung:
+
+| Variable | Bedeutung |
+| --- | --- |
+| `DB_HOST` | Datenbankserver; Standard: `localhost` |
+| `DB_NAME` | Datenbankname; Standard: `produkte` |
+| `DB_USER` | Datenbankbenutzer; muss gesetzt und nicht leer sein |
+| `DB_PASS` | Datenbankpasswort; muss gesetzt sein |
+
+Der Benutzer benötigt Lese- und Schreibrechte für `items` und
+`kasse_journal_events`. Für Testlauf und Import dieselbe Datenbank und
+entsprechende Rechte verwenden.
+
+## Benötigte Dateien
+
+Das Skript benötigt `src/CashRegister.php` aus der Anwendung und als Eingabe
+entweder:
+
+- ein Kassenarchiv `ArchiveFiscal*.zip`, das **genau ein inneres ZIP** enthält.
+  Darin muss die Datei `Journal/journal.csv` liegen. Das innere ZIP und die
+  Journaldatei dürfen jeweils höchstens 64 MiB groß sein; oder
+- die bereits entpackte `journal.csv` direkt.
+
+Die `smartTDE_DB_Export*.csv` wird für diesen Import nicht benötigt; sie dient
+dem Artikelexport mit `kasse_export.php`.
+
+## Aufruf
+
+Im Anwendungsverzeichnis beispielsweise:
+
+```sh
+export DB_HOST=localhost DB_NAME=produkte DB_USER=BENUTZER
+read -rs DB_PASS; export DB_PASS
+php kasse_import.php kasse/ArchiveFiscal.zip --dry-run
+php kasse_import.php kasse/ArchiveFiscal.zip
+```
+
+Dateinamen und Benutzer an die eigene Umgebung anpassen. Alternativ:
+
+```sh
+php kasse_import.php pfad/zur/journal.csv --dry-run
+php kasse_import.php pfad/zur/journal.csv
+```
+
+`--dry-run` führt einen Testlauf durch: Die Datenbank wird einschließlich der
+Schreibvorgänge geprüft, die Änderungen werden anschließend zurückgerollt.
+Warnungen prüfen, bevor der Import ohne `--dry-run` gespeichert wird. Das
+Skript kann nur auf der Kommandozeile ausgeführt werden.
+
+## Felder im Journal
+
+Die Journaldatei ist eine semikolongetrennte CSV-Datei mit Kopfzeile. Die
+folgenden Spalten müssen vorhanden sein; weitere Spalten werden nicht für die
+Bestandsbuchung verwendet.
+
+| Spalte | Verwendung |
+| --- | --- |
+| `LINE` | Zeilen- bzw. Ereignisnummer für Ausgaben und Fehlermeldungen |
+| `TYPE` | Ereignistyp: `1` für Verkauf, `4` für Rechnungsstorno |
+| `PAYLOAD` | JSON-Daten mit Belegidentität und Positionen |
+
+Auch bei nicht gebuchten Ereignistypen muss `PAYLOAD` vorhanden und gültiges
+JSON sein. Andere Typen werden nicht gebucht; enthalten sie Positionen, gibt
+das Skript eine Warnung aus. Insbesondere die Typen `3` und `10` sind nicht
+ausreichend dokumentiert; die Bestände nach dem Import kontrollieren.
+
+### Felder in `PAYLOAD`
+
+Die folgenden Pfade beziehen sich auf das JSON in der Spalte `PAYLOAD`:
+
+| Feld | Verwendung |
+| --- | --- |
+| `Payload.Track.FinalizeS_UID` | Teil der Belegidentität; bei Verkauf und Storno erforderlich |
+| `Payload.Track.FinalizeUUID` | Teil der Belegidentität; bei Verkauf und Storno erforderlich |
+| `Payload.Track.ROWS` | Liste der Positionen; bei Verkauf und Storno erforderlich |
+| `Payload.Track.ROWS[].cType` | Positionstyp: `6` Artikel, `7` Warengruppe, `8` Zahlung |
+| `Payload.Track.ROWS[].iIDItem` | PLU einer Artikelposition; Zuordnung zu `items.plu` |
+| `Payload.Track.ROWS[].iQnt` | Positive ganzzahlige Artikelmenge |
+| `Payload.Track.ErasedRootInfo.DescDocumento` | Bei `TYPE=4` muss der Wert `Rechnungsstorno` sein |
+| `Payload.Track.ErasedRootInfo.FinalizeUUID` | Bei `TYPE=4` erforderliche, nicht leere Stornoangabe |
+
+Nur Positionen mit `cType=6` verändern Bestände. Warengruppen und Zahlungen
+werden übersprungen; unbekannte Positionstypen führen zum Abbruch. Mehrere
+Artikelpositionen mit derselben PLU werden je Beleg zusammengezählt. Eine PLU
+muss eine positive Ganzzahl bis 2147483647 sein; Tausenderpunkte wie in `3.115`
+sind zulässig.
+
+## Verarbeitung und Hinweise
+
+Ein Verkauf reduziert `items.stock` um die verkaufte Menge; `items.sold` wird
+nicht verändert. Ein Rechnungsstorno macht die zuvor gebuchten Bestandsänderungen
+des zugehörigen Verkaufs rückgängig. Der Verkauf muss bereits verarbeitet sein
+und die Artikelmengen des Stornos müssen mit ihm übereinstimmen.
+
+Das Importprotokoll verhindert eine erneute Buchung bereits verarbeiteter
+Belege, auch bei überlappenden Archiven. Ein veränderter, bereits importierter
+Beleg führt zum Abbruch. Das Protokoll nicht löschen: Es wird für die
+Duplikaterkennung und für Stornos benötigt.
+
+Unbekannte PLUs werden mit Warnung übersprungen. Der Beleg gilt trotzdem als
+verarbeitet; die fehlenden Positionen werden bei einem erneuten Import nicht
+nachgebucht und müssen manuell geprüft werden. Negative Bestände sind möglich
+und werden ebenfalls gemeldet. Doppelte PLUs in der Datenbank, ungültige Mengen,
+fehlende Belegidentitäten oder nicht zuordenbare Stornos brechen den Import ab.
+Bei einem Fehler werden die Änderungen des gesamten Importlaufs zurückgerollt.

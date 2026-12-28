@@ -11,4 +11,5 @@ auf einer Wordpress Webseite zu pflegen.
 ## Inhalt
 
 + [Beschreibung](introduction.md)
++ [Kassenjournal importieren](kasse_import.md)
 
