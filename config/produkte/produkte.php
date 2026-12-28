@@ -4,8 +4,8 @@ return array(
 	'bar' => '/var/www/html/Produkte/barcodes',
 	'wc' => array(
 		'WC_URL'    => "https://192.168.188.103",
-		'WC_KEY'    => "xxx",
-		'WC_SECRET' => "xxx"
+		'WC_KEY'    => "ck_3f75771aea346bc9cf5c0e62963f34bf8fe3d8a2",
+		'WC_SECRET' => "cs_2aa9d611d3e2e812eb3882d737e7619eecab2f2d"
 	),
 	'test' => 'ö',
 	'category' => array('Kleidung','Kinder','Wohnen','Schlafen','Haushalt','Kleinmöbel','Küche + Bad','Bücher'),
