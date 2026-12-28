@@ -24,6 +24,9 @@ aus einem Kassenjournal in die Produktdatenbank und aktualisiert die Bestände.
   bei einem anderen Datenbanknamen die Anweisungen entsprechend anpassen.
 - Eine aktuelle Datenbanksicherung vor dem ersten Einsatz. `items` und
   `kasse_journal_events` immer gemeinsam sichern und wiederherstellen.
+- Für bestehende Installationen mit den Spalten `price`, `line` und `date_time`
+  zusätzlich einmalig `sql/kasse_journal_event_type.sql` ausführen. Bei einer
+  neuen Tabelle ist `event_type` bereits in `sql/kasse.sql` enthalten.
 
 Das Skript liest die Datenbankverbindung aus Umgebungsvariablen, nicht aus
 den PHP-Konfigurationsdateien der Webanwendung:
@@ -166,6 +169,7 @@ Artikelpreise und der ursprüngliche `PAYLOAD` nicht gespeichert.
 | `price` | `BIGINT`, nullable | Summe der `lPrezzo`-Werte aller Zahlungspositionen (`cType=8`) in Cent. Ohne Zahlungsposition `NULL`, bei Nullbetrag `0`. Beim Storno wird der Betrag unverändert aus dem Journal übernommen; er wird nicht automatisch negiert |
 | `line` | `VARCHAR(64)`, nullable | Ursprünglicher Wert von `LINE` als Ziffernfolge |
 | `date_time` | `DATETIME`, nullable | Ursprünglicher `DATE_TIME` als Datenbankdatum ohne Zeitzonenumrechnung |
+| `event_type` | `TINYINT`, nullable | Ereignistyp: `1` Verkauf, `4` Rechnungsstorno; wird für den Tagesvergleich benötigt |
 | `imported_at` | `TIMESTAMP` | Zeitpunkt des Einfügens, automatisch durch die Datenbank gesetzt |
 
 Bestehende Einträge erhalten nach der Migration zunächst `NULL`. Ein erneuter

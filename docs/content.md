@@ -22,6 +22,7 @@ auf einer Wordpress Webseite zu pflegen.
 ### Schnittstelle zur Kasse
 + [Kassenjournal importieren](kasse_import.md)
 + [Artikel für die Kasse exportieren](kasse_export.md)
++ [Tagesabschluss vergleichen](kasse_tagesabschluss.md)
 
 ### Entwickler
 + [CashRegister.php](cash_register_entwickler.md)

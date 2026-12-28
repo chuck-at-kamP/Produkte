@@ -75,6 +75,8 @@ Bei bereits verarbeiteten Ereignissen mit gleichem Fingerabdruck ergänzt
 `cashImport()` fehlende Angaben, ohne Bestände erneut zu buchen. Vorhandene
 abweichende Angaben bleiben erhalten und werden als Warnung gemeldet. Die
 bestehende Fingerprint-Berechnung bleibt unverändert.
+Auch `event_type` (`1` Verkauf, `4` Storno) wird so ergänzt. Bestehende
+Datenbanken benötigen einmalig `sql/kasse_journal_event_type.sql`.
 
 ## Ausgaben und Meldungen
 

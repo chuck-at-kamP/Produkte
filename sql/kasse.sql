@@ -8,5 +8,6 @@ CREATE TABLE IF NOT EXISTS kasse_journal_events (
     price BIGINT NULL,
     line VARCHAR(64) NULL,
     date_time DATETIME NULL,
+    event_type TINYINT NULL,
     imported_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;

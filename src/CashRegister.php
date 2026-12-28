@@ -415,9 +415,9 @@ function cashImport(PDO $db, array $events, bool $dryRun, ?callable $report = nu
         if ($duplicates !== false) {
             throw new RuntimeException("PLU $duplicates ist in der Produktdatenbank mehrfach vergeben.");
         }
-        $read = $db->prepare('SELECT fingerprint, positions, applied, price, line, date_time FROM kasse_journal_events WHERE event_key = ?');
-        $insert = $db->prepare('INSERT INTO kasse_journal_events (event_key, fingerprint, positions, applied, price, line, date_time) VALUES (?, ?, ?, ?, ?, ?, ?)');
-        $fill = $db->prepare('UPDATE kasse_journal_events SET price = COALESCE(price, ?), line = COALESCE(line, ?), date_time = COALESCE(date_time, ?) WHERE event_key = ?');
+        $read = $db->prepare('SELECT fingerprint, positions, applied, price, line, date_time, event_type FROM kasse_journal_events WHERE event_key = ?');
+        $insert = $db->prepare('INSERT INTO kasse_journal_events (event_key, fingerprint, positions, applied, price, line, date_time, event_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+        $fill = $db->prepare('UPDATE kasse_journal_events SET price = COALESCE(price, ?), line = COALESCE(line, ?), date_time = COALESCE(date_time, ?), event_type = COALESCE(event_type, ?) WHERE event_key = ?');
         $find = $db->prepare('SELECT id, stock FROM items WHERE plu = ? FOR UPDATE');
         $update = $db->prepare('UPDATE items SET stock = stock - ? WHERE id = ?');
         foreach ($events as $event) {
@@ -427,12 +427,13 @@ function cashImport(PDO $db, array $events, bool $dryRun, ?callable $report = nu
                 if (!hash_equals($previous['fingerprint'], $event['fingerprint'])) {
                     throw new RuntimeException("Journalzeile {$event['line']}: bereits importierter Beleg wurde verändert.");
                 }
-                foreach (['price', 'line', 'date_time'] as $field) {
+                $event['event_type'] = $event['type'];
+                foreach (['price', 'line', 'date_time', 'event_type'] as $field) {
                     if ($previous[$field] !== null && $event[$field] !== null && (string)$previous[$field] !== (string)$event[$field]) {
                         cashReport("Warnung: Zeile {$event['line']}: gespeichertes Feld $field weicht vom Journal ab; bisheriger Wert bleibt erhalten.", true, $report);
                     }
                 }
-                $fill->execute([$event['price'], $event['line'], $event['date_time'], $event['key']]);
+                $fill->execute([$event['price'], $event['line'], $event['date_time'], $event['type'], $event['key']]);
                 cashReport("Zeile {$event['line']}: bereits verarbeitet.", false, $report);
                 continue;
             }
@@ -467,7 +468,7 @@ function cashImport(PDO $db, array $events, bool $dryRun, ?callable $report = nu
                     cashReport("Zeile {$event['line']}: PLU $plu, Bestand -$qty.", false, $report);
                 }
             }
-            $insert->execute([$event['key'], $event['fingerprint'], $positionsJson, json_encode($applied, JSON_THROW_ON_ERROR), $event['price'], $event['line'], $event['date_time']]);
+            $insert->execute([$event['key'], $event['fingerprint'], $positionsJson, json_encode($applied, JSON_THROW_ON_ERROR), $event['price'], $event['line'], $event['date_time'], $event['type']]);
             if ($event['type'] === '4') {
                 cashReport("Zeile {$event['line']}: Rechnungsstorno gebucht.", false, $report);
             }

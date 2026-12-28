@@ -14,6 +14,7 @@ return array(
 		'Bestand'       => '/Produkte/stock.php',
 		'Import'        => '/Produkte/kasse_import_gui.php',
 		'Export'        => '/Produkte/kasse_export_gui.php',
+		'Tagesabschluss' => '/Produkte/kasse_tagesabschluss.php',
 		'Differenz'     => '/Produkte/woo_diff.php',
 		'Preisschild'   => '/Produkte/preisschild.php',
 		'hr2' => 'hr',
