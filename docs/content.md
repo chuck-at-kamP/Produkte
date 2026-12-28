@@ -16,6 +16,7 @@ auf einer Wordpress Webseite zu pflegen.
 + [Artikel anzeigen, ändern und löschen](web_artikel_verwalten.md)
 + [Statistik](web_stats.md)
 + [Bestand und Online-Angebote verwalten](stock.md)
++ [Unterschiede zu WooCommerce anzeigen](woo_diff.md)
 
 ### Schnittstelle zur Kasse
 + [Kassenjournal importieren](kasse_import.md)
@@ -24,4 +25,5 @@ auf einer Wordpress Webseite zu pflegen.
 ### Entwickler
 + [CashRegister.php](cash_register_entwickler.md)
 + [woo_sync.php](woo_sync_entwickler.md)
++ [woo_diff.php](woo_diff_entwickler.md)
 
