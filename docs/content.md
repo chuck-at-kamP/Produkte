@@ -19,4 +19,5 @@ auf einer Wordpress Webseite zu pflegen.
 
 ### Entwickler
 + [CashRegister.php](cash_register_entwickler.md)
++ [woo_sync.php](woo_sync_entwickler.md)
 
