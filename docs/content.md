@@ -10,8 +10,13 @@ auf einer Wordpress Webseite zu pflegen.
 
 ## Inhalt
 
+### Allgemein
 + [Beschreibung](introduction.md)
+
+### Schnittstelle zur Kasse
 + [Kassenjournal importieren](kasse_import.md)
 + [Artikel für die Kasse exportieren](kasse_export.md)
-+ [Entwicklerdokumentation: CashRegister.php](cash_register_entwickler.md)
+
+### Entwickler
++ [CashRegister.php](cash_register_entwickler.md)
 
