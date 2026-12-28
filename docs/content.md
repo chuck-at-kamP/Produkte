@@ -12,4 +12,5 @@ auf einer Wordpress Webseite zu pflegen.
 
 + [Beschreibung](introduction.md)
 + [Kassenjournal importieren](kasse_import.md)
++ [Artikel für die Kasse exportieren](kasse_export.md)
 
