@@ -13,6 +13,7 @@ auf einer Wordpress Webseite zu pflegen.
 ### Allgemein
 + [Beschreibung](introduction.md)
 + [Neuen Web-Artikel anlegen](web_input.md)
++ [Artikel anzeigen, ändern und löschen](web_artikel_verwalten.md)
 
 ### Schnittstelle zur Kasse
 + [Kassenjournal importieren](kasse_import.md)
