@@ -36,7 +36,27 @@ sondern folgende Umgebungsvariablen:
 Der Datenbankbenutzer benötigt Lese- und Schreibrechte für `items`, da der
 Export neue PLUs in der Datenbank speichert.
 
-## Aufruf und Dateien
+## Export über die Weboberfläche
+
+Im Menü **Export** die aktuelle, vollständige `smartTDE_DB_Export*.csv` aus
+der Kasse auswählen und **Export** anklicken. Das Exportprotokoll zeigt die
+Anzahl der exportierten Artikel oder eine Fehlermeldung. Anschließend die
+erzeugte Datei über **Artikeldatei herunterladen** als `artikel.csv` speichern.
+
+**Achtung:** Der Export vergibt fehlende PLUs und speichert sie dauerhaft in
+der Datenbank. Es gibt keinen Testlauf. Auch wenn die Bereitstellung des
+Downloads fehlschlägt, können PLUs bereits gespeichert sein; den Export dann
+erneut ausführen. Die Download-Datei steht nur in der aktuellen Sitzung und bis
+zum nächsten Export zur Verfügung.
+
+Die Weboberfläche verwendet die Datenbankkonfiguration der Webanwendung und
+benötigt PHP mit PDO MySQL sowie Schreibrechte für `items` und das temporäre
+Verzeichnis. Die Eingabedatei darf höchstens 64 MiB groß sein; zusätzlich gelten
+die PHP-Grenzen `upload_max_filesize` und `post_max_size`. Die Menüänderung in
+`config/produkte/frame_web.php` muss gegebenenfalls in die aktive externe
+Konfiguration übernommen werden.
+
+## Aufruf und Dateien auf der Kommandozeile
 
 Im Anwendungsverzeichnis beispielsweise:
 
