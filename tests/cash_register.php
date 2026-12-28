@@ -9,6 +9,8 @@ class TestDb extends PDO
         parent::__construct('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $this->exec('CREATE TABLE items (id INTEGER PRIMARY KEY, plu INTEGER, name TEXT, category TEXT, subcategory TEXT, price TEXT, barcode TEXT, stock INTEGER)');
         $this->exec('CREATE TABLE kasse_journal_events (event_key TEXT PRIMARY KEY, fingerprint TEXT, positions TEXT, applied TEXT)');
+        $this->exec('CREATE TABLE kasse_artikel (plu INTEGER PRIMARY KEY, original_plu TEXT NOT NULL, artikelgruppe TEXT NOT NULL, abteilung TEXT NOT NULL, beschreibung TEXT NOT NULL, langbeschreibung TEXT NOT NULL, notizen TEXT NOT NULL, preis_1 TEXT NOT NULL, preis_2 TEXT NOT NULL, preis_3 TEXT NOT NULL, preis_4 TEXT NOT NULL, preis_5 TEXT NOT NULL, preis_6 TEXT NOT NULL, bevorzugt TEXT NOT NULL, auf_kasse TEXT NOT NULL, barcode TEXT NOT NULL, weitere_felder TEXT NOT NULL)');
+        $this->exec('CREATE TABLE kasse_artikel_import (id INTEGER PRIMARY KEY, artikelzahl INTEGER NOT NULL, importiert_am TEXT NOT NULL, spalten TEXT NOT NULL)');
     }
 
     public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): PDOStatement|false
@@ -68,12 +70,20 @@ $db->exec("INSERT INTO items VALUES (1, 123, 'Regal', 'Wohnen', 'Regale', '12.30
 $smart = tempnam(sys_get_temp_dir(), 'smart-');
 $output = tempnam(sys_get_temp_dir(), 'artikel-');
 try {
-    file_put_contents($smart, "#PLU;GROUP;DEPT;DESCRIPTION;LONG_DESCRIPTION;KP_PLU_NOTES;PRICE_1;PRICE_2;PRICE_3;PRICE_4;PRICE_5;PRICE_6;PREFERED;ON_TDE;BARCODE;\n6.014;x;x;x;;;;0;0;0;0;0;0;1;;\n\n#CLIENT;\n");
+    $headerLine = "#PLU;GROUP;DEPT;DESCRIPTION;LONG_DESCRIPTION;KP_PLU_NOTES;PRICE_1;PRICE_2;PRICE_3;PRICE_4;PRICE_5;PRICE_6;PREFERED;ON_TDE;BARCODE;EXTRA\n";
+    file_put_contents($smart, $headerLine . "6.014;Gruppe;Abteilung;Name;Langtext;Notiz;100;2;3;4;5;6;0;1;001234;Zusatz\n\n#CLIENT;\n");
     $stream = cashJournalStream($smart, 'csv');
     check(str_starts_with((string)fgets($stream), '#PLU;'), 'CSV-Upload ohne Dateiendung nicht lesbar');
     fclose($stream);
     expectFailure(fn() => cashDb(['dbhost' => 'localhost']), 'Unvollständige Web-Datenbankkonfiguration akzeptiert');
-    check(cashExport($db, $smart, $output) === 2, 'Exportanzahl falsch');
+    expectFailure(fn() => cashExport($db, $output), 'Export ohne Kassenimport akzeptiert');
+    check(cashImportArticles($db, $smart) === 1, 'Importanzahl falsch');
+    $stored = $db->query('SELECT * FROM kasse_artikel')->fetch(PDO::FETCH_ASSOC);
+    check($stored['original_plu'] === '6.014' && $stored['beschreibung'] === 'Name' && $stored['preis_6'] === '6' && $stored['barcode'] === '001234' && json_decode($stored['weitere_felder'], true) === ['Zusatz'], 'Kassenartikel nicht vollständig gespeichert');
+    $columns = json_decode($db->query('SELECT spalten FROM kasse_artikel_import')->fetchColumn(), true);
+    check(end($columns) === 'EXTRA', 'Zusätzliche Spalte nicht gespeichert');
+    unlink($smart);
+    check(cashExport($db, $output) === 2, 'Exportanzahl falsch');
     check((int)$db->query('SELECT plu FROM items WHERE id=2')->fetchColumn() === 6015, 'Neue PLU falsch');
     $f = fopen($output, 'rb');
     $header = fgetcsv($f, 0, ';', '"', '');
@@ -81,8 +91,27 @@ try {
     $second = fgetcsv($f, 0, ';', '"', '');
     fclose($f);
     check($header[0] === '#PLU' && $first[6] === '1230' && $second[0] === '6015' && $second[6] === '99' && $second[14] === '987654321', 'Exportfelder falsch');
+    check(cashExport($db, $output) === 2 && (int)$db->query('SELECT plu FROM items WHERE id=2')->fetchColumn() === 6015, 'Wiederholter Export veränderte PLU');
     check(cashPlu('3.115') === 3115, 'PLU-Format falsch');
     expectFailure(fn() => cashPlu('3.11'), 'Ungültige PLU akzeptiert');
+    file_put_contents($smart, $headerLine . "7;g;d;n;l;k;1;2;3;4;5;6;0;1;0007;A\n7;g;d;n;l;k;1;2;3;4;5;6;0;1;0007;B\n");
+    expectFailure(fn() => cashImportArticles($db, $smart), 'Doppelte Kassen-PLU akzeptiert');
+    check((int)$db->query('SELECT plu FROM kasse_artikel')->fetchColumn() === 6014, 'Fehlerhafter Import veränderte Kassenbestand');
+    file_put_contents($smart, $headerLine . ";g;d;n;l;k;1;2;3;4;5;6;0;1;0007;A\n");
+    expectFailure(fn() => cashImportArticles($db, $smart), 'Artikel ohne PLU akzeptiert');
+    check((int)$db->query('SELECT plu FROM kasse_artikel')->fetchColumn() === 6014, 'Artikel ohne PLU veränderte Kassenbestand');
+    file_put_contents($smart, $headerLine . "7;g;d;n;l;k;1;2;3;4;5;6;0;1;0007;A\n");
+    $db->exec("CREATE TRIGGER fail_kassenimport BEFORE INSERT ON kasse_artikel BEGIN SELECT RAISE(FAIL, 'test'); END");
+    expectFailure(fn() => cashImportArticles($db, $smart), 'Fehlgeschlagener Datenbankimport akzeptiert');
+    check((int)$db->query('SELECT plu FROM kasse_artikel')->fetchColumn() === 6014 && (int)$db->query('SELECT artikelzahl FROM kasse_artikel_import')->fetchColumn() === 1, 'Importfehler wurde nicht zurückgerollt');
+    $db->exec('DROP TRIGGER fail_kassenimport');
+    check(cashImportArticles($db, $smart) === 1 && (int)$db->query('SELECT plu FROM kasse_artikel')->fetchColumn() === 7, 'Import ersetzte Kassenbestand nicht');
+    $db->exec("UPDATE kasse_artikel SET plu = 123, barcode = 'anderer-code'");
+    expectFailure(fn() => cashExport($db, $output), 'Barcode-Konflikt nicht erkannt');
+    $db->exec('UPDATE kasse_artikel_import SET artikelzahl = 2');
+    expectFailure(fn() => cashExport($db, $output), 'Unvollständiger Kassenbestand akzeptiert');
+    file_put_contents($smart, $headerLine . "#CLIENT;\n");
+    check(cashImportArticles($db, $smart) === 0 && cashExport($db, $output) === 2, 'Leerer importierter Kassenbestand nicht unterstützt');
 
     $positions = [['cType' => 6, 'iIDItem' => 123, 'iQnt' => 2], ['cType' => 8, 'iIDItem' => 123, 'iQnt' => 100]];
     $sale = eventRow(1, 1, 'sale1', $positions);

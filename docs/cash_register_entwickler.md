@@ -13,8 +13,9 @@ Journalereignissen in der Produktdatenbank.
 
 ## Überblick
 
-Die Datei wird von `kasse_export.php`, `kasse_import.php` und
-`kasse_import_gui.php` eingebunden. Sie enthält keine eigene CLI-Einstiegs-
+Die Datei wird von `kasse_export.php`, `kasse_artikel_import.php`,
+`kasse_export_gui.php`, `kasse_import.php` und `kasse_import_gui.php`
+eingebunden. Sie enthält keine eigene CLI-Einstiegs-
 oder Weblogik. Die Export- und Importprogramme prüfen den Aufruf, verwenden
 `cashDb()` und `cashLock()` und rufen danach `cashExport()` beziehungsweise
 `cashJournalStream()`, `cashReadJournal()` und `cashImport()` auf.
@@ -40,8 +41,13 @@ frei, sondern er wird mit dem Ende der Datenbankverbindung freigegeben.
 
 | Funktion | Verhalten |
 | --- | --- |
-| `cashReadSmart(string $path): array` | Liest den `#PLU`-Abschnitt einer semikolongetrennten CSV-Datei. Prüft Kopfzeile, Zeilenlänge und PLUs und gibt eine Map `PLU => BARCODE` zurück. Liest keine anderen Kassenabschnitte ein. |
-| `cashExport(PDO $db, string $smart, string $output): int` | Prüft die Kassen-CSV, liest alle Produkte aus `items`, erkennt doppelte Datenbank-PLUs und Barcode-Konflikte, vergibt fehlende PLUs und schreibt eine neue Artikel-CSV. Die neuen PLUs werden in `items.plu` gespeichert. Gibt die Zahl der exportierten Produkte zurück. Datenbankänderungen und Dateiveröffentlichung sind getrennte Schritte: Die Transaktion wird vor dem Umbenennen der temporären Datei festgeschrieben. |
+| `cashReadSmart(string $path): array` | Liest den `#PLU`-Abschnitt, validiert Kopfzeile, Zeilenlänge und PLUs und gibt `header` sowie eine Map `articles` von normalisierter PLU auf vollständige CSV-Zeile zurück. Andere Abschnitte werden nicht gelesen. |
+| `cashImportArticles(PDO $db, string $path): int` | Prüft die Kassen-CSV und ersetzt `kasse_artikel` und den Importnachweis in `kasse_artikel_import` atomar. Speichert alle 15 Artikelfelder, Zusatzfelder und Kopfzeile und gibt die Artikelzahl zurück. |
+| `cashExport(PDO $db, string $output): int` | Liest den importierten Kassenbestand und alle Produkte aus `items`, erkennt doppelte Produkt-PLUs und Barcode-Konflikte, vergibt fehlende PLUs und schreibt die Artikel-CSV. Ohne Importnachweis oder bei abweichender Artikelzahl wird abgebrochen. Die neuen PLUs werden in `items.plu` gespeichert. Die Transaktion wird vor dem Veröffentlichen der temporären Datei festgeschrieben. |
+
+Die aufrufenden Programme müssen vor Artikelimport und Export `cashLock()`
+verwenden. Der Import prüft beide neuen Tabellen, der Export zusätzlich
+`items`. `sql/kasse_artikel.sql` legt die benötigten InnoDB-Tabellen an.
 
 ### Journal und Import
 
@@ -82,10 +88,12 @@ eigenen Exception-Texte liefern.
 | `cashReadSmart` | `Kassendatei nicht lesbar: <Pfad>` | Eingabedatei fehlt oder ist nicht lesbar. |
 | `cashReadSmart` | `Unerwarteter oder doppelter PLU-Header.` | Der `#PLU`-Header fehlt in der erwarteten Spaltenreihenfolge oder kommt mehrfach vor. |
 | `cashReadSmart` | `Unvollständige Artikelzeile in der Kassendatei.` | Eine Zeile im `#PLU`-Abschnitt enthält weniger als 15 Felder. |
+| `cashReadSmart` | `Artikelzeile ohne PLU in der Kassendatei.` | Eine nicht leere Artikelzeile hat keine PLU. |
 | `cashReadSmart` | `Doppelte Kassen-PLU: <PLU>` | Dieselbe PLU kommt mehrfach im Kassenabschnitt vor. |
 | `cashReadSmart` | `PLU-Header in der Kassendatei fehlt.` | Kein gültiger `#PLU`-Abschnitt wurde gefunden. |
 | `cashPriceCents` | `Ungültiger Preis: <Wert>` | Preis ist negativ, enthält ein Komma/anderes Format oder mehr als zwei Nachkommastellen. |
-| `cashExport` | `Die Kassendatei darf nicht überschrieben werden.` | Eingabe- und Ausgabepfad verweisen auf dieselbe bereits existierende Datei. |
+| `cashExport` | `Noch kein Kassenartikelbestand importiert. Bitte zuerst eine vollständige smart-Datei importieren.` | Noch kein erfolgreicher Kassenartikelimport vorhanden. |
+| `cashExport` | `Der gespeicherte Kassenartikelbestand ist unvollständig. Bitte die smart-Datei erneut importieren.` | Die Artikelzahl stimmt nicht mit dem Importnachweis überein. |
 | `cashExport` | `Ausgabeverzeichnis nicht beschreibbar: <Pfad>` | Temporäre Datei kann im Ausgabeverzeichnis nicht angelegt werden. |
 | `cashExport` | `PLU <PLU> ist in der Produktdatenbank mehrfach vergeben.` | Mehrere Datensätze in `items` verwenden dieselbe PLU. |
 | `cashExport` | `Barcode-Konflikt für PLU <PLU> zwischen Kasse und Produktdatenbank.` | PLU ist in beiden Datenquellen vorhanden und beide Barcodes sind befüllt, stimmen aber nicht überein. |

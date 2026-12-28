@@ -18,8 +18,11 @@ Artikeldatei für die Kasse. Produkten ohne PLU weist es dabei eine Nummer zu.
   Falls das Feld fehlt, einmalig `sql/plu.sql` ausführen. Die Datei wählt die
   Datenbank `produkte` aus; bei einem anderen Datenbanknamen die Anweisungen
   entsprechend anpassen.
-- Eine aktuelle, vollständige Artikeldatei `smartTDE_DB_Export*.csv` aus der
-  Kasse sowie ein beschreibbares Ausgabeverzeichnis.
+- Einmalig `sql/kasse_artikel.sql` in der Produktdatenbank ausführen; bei
+  anderem Datenbanknamen `USE produkte` entsprechend anpassen. Die Tabellen
+  `kasse_artikel` und `kasse_artikel_import` müssen InnoDB verwenden.
+- Vor dem ersten Export eine vollständige `smartTDE_DB_Export*.csv` aus der
+  Kasse importieren sowie ein beschreibbares Ausgabeverzeichnis bereitstellen.
 - Vor dem ersten Einsatz eine Sicherung der Produktdatenbank und der
   Kassendaten erstellen.
 
@@ -33,15 +36,27 @@ sondern folgende Umgebungsvariablen:
 | `DB_USER` | Datenbankbenutzer; muss gesetzt und nicht leer sein |
 | `DB_PASS` | Datenbankpasswort; muss gesetzt sein |
 
-Der Datenbankbenutzer benötigt Lese- und Schreibrechte für `items`, da der
-Export neue PLUs in der Datenbank speichert.
+Der Datenbankbenutzer benötigt Lese- und Schreibrechte für `items`,
+`kasse_artikel` und `kasse_artikel_import`.
 
 ## Export über die Weboberfläche
 
-Im Menü **Export** die aktuelle, vollständige `smartTDE_DB_Export*.csv` aus
-der Kasse auswählen und **Export** anklicken. Das Exportprotokoll zeigt die
-Anzahl der exportierten Artikel oder eine Fehlermeldung. Anschließend die
-erzeugte Datei über **Artikeldatei herunterladen** als `artikel.csv` speichern.
+Im Menü **Export** zunächst die vollständige `smartTDE_DB_Export*.csv`
+auswählen und **Kassenartikel importieren** anklicken. Jeder erfolgreiche
+Import ersetzt den bisherigen Kassenartikelbestand vollständig; ein
+fehlgeschlagener Import lässt ihn unverändert. Importdatum und Artikelzahl
+werden angezeigt.
+
+Danach kann **Export** unabhängig und wiederholt ohne Dateiauswahl ausgeführt
+werden. Das Exportprotokoll zeigt die Anzahl der exportierten Artikel oder
+eine Fehlermeldung. Die erzeugte Datei über **Artikeldatei herunterladen** als
+`artikel.csv` speichern.
+
+Die Kassendatei erneut importieren, sobald sich die Kassenartikel ändern. Ein
+veralteter Stand kann unbemerkte PLU-Doppelbelegungen verursachen; die Anwendung
+kann die Aktualität nicht automatisch feststellen. Der Import aktualisiert
+keine PLUs in `items`; der Export berücksichtigt sowohl den Kassenstand als
+auch die bereits in `items` gespeicherten PLUs.
 
 **Achtung:** Der Export vergibt fehlende PLUs und speichert sie dauerhaft in
 der Datenbank. Es gibt keinen Testlauf. Auch wenn die Bereitstellung des
@@ -63,7 +78,8 @@ Im Anwendungsverzeichnis beispielsweise:
 ```sh
 export DB_HOST=localhost DB_NAME=produkte DB_USER=BENUTZER
 read -rs DB_PASS; export DB_PASS
-php kasse_export.php kasse/smartTDE_DB_Export.csv kasse/artikel.csv
+php kasse_artikel_import.php kasse/smartTDE_DB_Export.csv
+php kasse_export.php kasse/artikel.csv
 ```
 
 Die Dateinamen und den Benutzer an die eigene Umgebung anpassen. Das Skript
@@ -72,8 +88,11 @@ Anwendung.
 
 | Datei | Bedeutung |
 | --- | --- |
-| Erstes Argument | Aktueller, vollständiger `smartTDE`-Export der Kasse. Er wird gelesen und nicht verändert |
-| Zweites Argument | Zu erzeugende Artikeldatei. Eine bereits vorhandene Ausgabedatei wird ersetzt; die Eingabedatei darf nicht als Ausgabe verwendet werden |
+| Importargument | Aktueller, vollständiger `smartTDE`-Export der Kasse. Er wird gelesen und nicht verändert |
+| Exportargument | Zu erzeugende Artikeldatei. Eine bereits vorhandene Ausgabedatei wird ersetzt |
+
+Der Export nimmt keine smart-Datei mehr als Argument entgegen. Die beiden
+Aufrufe deshalb gegebenenfalls in bestehenden Automationen anpassen.
 
 **Achtung:** Der Export ist kein Testlauf: Fehlende PLUs werden dauerhaft in
 `items` gespeichert. Es gibt keine `--dry-run`-Option.
@@ -89,9 +108,21 @@ mit mindestens den folgenden 15 Spalten in genau dieser Reihenfolge enthalten:
 
 | Feld | Verwendung beim Einlesen |
 | --- | --- |
-| `#PLU` | Bereits in der Kasse vergebene Artikelnummer; verhindert die Vergabe einer bereits belegten PLU |
-| `BARCODE` | Wird bei gleicher PLU mit dem Datenbank-Barcode auf einen Konflikt geprüft, sofern beide Werte belegt sind |
-| Übrige Spalten | Müssen in der Kopfzeile vorhanden sein, werden aber nicht in die Produktdatenbank oder Ausgabedatei übernommen |
+| `#PLU` | Originalwert und normalisierte PLU werden gespeichert; die PLU verhindert die Vergabe einer bereits belegten Nummer |
+| `BARCODE` | Wird gespeichert und bei gleicher PLU mit dem Produkt-Barcode auf einen Konflikt geprüft, sofern beide Werte belegt sind |
+| Übrige Spalten | Alle Artikelwerte werden in `kasse_artikel` gespeichert, aber nicht in die aus `items` erzeugte Ausgabedatei übernommen |
+
+Zusätzliche Felder hinter `BARCODE` werden als JSON in `weitere_felder`
+gespeichert; die vollständige CSV-Kopfzeile steht als JSON in
+`kasse_artikel_import.spalten`. Weitere Abschnitte wie Kunden und Kondimente
+werden nicht importiert.
+
+Die Spalten in `kasse_artikel` enthalten die ursprünglichen Textwerte:
+`original_plu`, `artikelgruppe`, `abteilung`, `beschreibung`,
+`langbeschreibung`, `notizen`, `preis_1` bis `preis_6`, `bevorzugt`,
+`auf_kasse` und `barcode` entsprechen der Reihenfolge der Eingabefelder.
+`plu` enthält zusätzlich die normalisierte Nummer als Primärschlüssel.
+`kasse_artikel_import` speichert Artikelzahl und Zeitpunkt des letzten Imports.
 
 Der `#PLU`-Abschnitt endet beim nächsten Abschnitt, dessen erste Spalte mit
 `#` beginnt. Ungültige oder doppelte PLUs und unvollständige Artikelzeilen
@@ -114,7 +145,7 @@ Bestände werden nicht in die Artikeldatei übernommen.
 | `barcode` | Barcode für `BARCODE` und Prüfung auf erkennbare Konflikte mit der Kassendatei |
 
 Neue PLUs werden in der Reihenfolge der Produkt-IDs oberhalb der höchsten
-bereits in der Kassendatei oder Datenbank vorhandenen PLU vergeben. Sind keine
+im importierten Kassenbestand oder in `items` vorhandenen PLU vergeben. Sind keine
 PLUs vorhanden, beginnt die Vergabe bei `1`. Während des Exports dürfen keine
 anderen Programme PLUs vergeben.
 
@@ -146,7 +177,12 @@ einem Punkt als Dezimaltrennzeichen sein.
 Der Export bricht bei doppelten PLUs in Kasse oder Datenbank und bei erkennbaren
 Barcode-Konflikten ab. Ist bei gleicher PLU ein Barcode leer, lässt sich die
 Identität nicht automatisch prüfen. Deshalb diese Zuordnungen und die
-Aktualität des Kassenexports vor dem Hochladen kontrollieren.
+Aktualität des importierten Kassenstands vor dem Export kontrollieren.
+
+Der Import ersetzt die Kassenartikeltabelle und ihren Importnachweis in einer
+Transaktion. Auch ein leerer gültiger Artikelabschnitt gilt als importierter
+Stand. Der Export ohne vorherigen Import oder mit unvollständigem gespeicherten
+Stand wird abgelehnt. Import und Export verwenden dieselbe Kassensperre.
 
 Die PLU-Vergabe erfolgt innerhalb einer Datenbanktransaktion. Erst nach deren
 Abschluss wird die fertige Ausgabedatei veröffentlicht. Falls das Veröffentlichen

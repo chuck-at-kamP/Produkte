@@ -70,6 +70,7 @@ function cashReadSmart(string $path): array
     }
     $items = [];
     $header = false;
+    $columns = [];
     try {
         while (($row = fgetcsv($f, 0, ';', '"', '')) !== false) {
             $first = ltrim((string)($row[0] ?? ''), "\xEF\xBB\xBF");
@@ -80,10 +81,17 @@ function cashReadSmart(string $path): array
                     throw new RuntimeException('Unerwarteter oder doppelter PLU-Header.');
                 }
                 $header = true;
+                $columns = $row;
                 continue;
             }
-            if (!$header || $first === '') {
+            if (!$header) {
                 continue;
+            }
+            if ($first === '') {
+                if (count($row) === 1 && ($row[0] === null || $row[0] === '')) {
+                    continue;
+                }
+                throw new RuntimeException('Artikelzeile ohne PLU in der Kassendatei.');
             }
             if ($first[0] === '#') {
                 break;
@@ -95,7 +103,7 @@ function cashReadSmart(string $path): array
             if (isset($items[$plu])) {
                 throw new RuntimeException("Doppelte Kassen-PLU: $plu");
             }
-            $items[$plu] = (string)$row[14];
+            $items[$plu] = $row;
         }
     } finally {
         fclose($f);
@@ -103,7 +111,30 @@ function cashReadSmart(string $path): array
     if (!$header) {
         throw new RuntimeException('PLU-Header in der Kassendatei fehlt.');
     }
-    return $items;
+    return ['header' => $columns, 'articles' => $items];
+}
+
+function cashImportArticles(PDO $db, string $path): int
+{
+    $smart = cashReadSmart($path);
+    $articles = $smart['articles'];
+    $db->beginTransaction();
+    try {
+        $db->exec('DELETE FROM kasse_artikel');
+        $insert = $db->prepare('INSERT INTO kasse_artikel (plu, original_plu, artikelgruppe, abteilung, beschreibung, langbeschreibung, notizen, preis_1, preis_2, preis_3, preis_4, preis_5, preis_6, bevorzugt, auf_kasse, barcode, weitere_felder) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        foreach ($articles as $plu => $row) {
+            $insert->execute([$plu, ...array_slice($row, 0, 15), json_encode(array_slice($row, 15), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)]);
+        }
+        $db->exec('DELETE FROM kasse_artikel_import');
+        $insertImport = $db->prepare('INSERT INTO kasse_artikel_import (id, artikelzahl, importiert_am, spalten) VALUES (1, ?, CURRENT_TIMESTAMP, ?)');
+        $insertImport->execute([count($articles), json_encode($smart['header'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)]);
+        $db->commit();
+    } finally {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+    }
+    return count($articles);
 }
 
 function cashPriceCents($price): string
@@ -115,12 +146,8 @@ function cashPriceCents($price): string
     return ltrim($m[1] . str_pad($m[2] ?? '', 2, '0'), '0') ?: '0';
 }
 
-function cashExport(PDO $db, string $smart, string $output): int
+function cashExport(PDO $db, string $output): int
 {
-    $existing = cashReadSmart($smart);
-    if (realpath($smart) === realpath($output) && realpath($output) !== false) {
-        throw new RuntimeException('Die Kassendatei darf nicht überschrieben werden.');
-    }
     $dir = dirname($output);
     $tmp = tempnam($dir, '.artikel-');
     if ($tmp === false) {
@@ -128,6 +155,17 @@ function cashExport(PDO $db, string $smart, string $output): int
     }
     try {
         $db->beginTransaction();
+        $import = $db->query('SELECT artikelzahl FROM kasse_artikel_import WHERE id = 1')->fetchColumn();
+        if ($import === false) {
+            throw new RuntimeException('Noch kein Kassenartikelbestand importiert. Bitte zuerst eine vollständige smart-Datei importieren.');
+        }
+        $existing = [];
+        foreach ($db->query('SELECT plu, barcode FROM kasse_artikel') as $article) {
+            $existing[cashPlu($article['plu'])] = $article['barcode'];
+        }
+        if (count($existing) !== (int)$import) {
+            throw new RuntimeException('Der gespeicherte Kassenartikelbestand ist unvollständig. Bitte die smart-Datei erneut importieren.');
+        }
         $items = $db->query('SELECT id, plu, name, category, subcategory, price, barcode FROM items ORDER BY id FOR UPDATE')->fetchAll(PDO::FETCH_ASSOC);
         $used = $existing;
         $dbPlu = [];

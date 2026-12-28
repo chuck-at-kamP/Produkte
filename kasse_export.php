@@ -7,15 +7,15 @@ if (PHP_SAPI !== 'cli') {
 }
 require_once __DIR__ . '/src/CashRegister.php';
 
-if ($argc !== 3) {
-    fwrite(STDERR, "Aufruf: php kasse_export.php kasse/smartDATEI.csv kasse/artikel.csv\n");
+if ($argc !== 2) {
+    fwrite(STDERR, "Aufruf: php kasse_export.php kasse/artikel.csv\n");
     exit(1);
 }
 try {
     $db = cashDb();
-    cashLock($db, ['items']);
-    $count = cashExport($db, $argv[1], $argv[2]);
-    echo "$count Artikel exportiert: {$argv[2]}\n";
+    cashLock($db, ['items', 'kasse_artikel', 'kasse_artikel_import']);
+    $count = cashExport($db, $argv[1]);
+    echo "$count Artikel exportiert: {$argv[1]}\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "Fehler: {$e->getMessage()}\n");
     exit(1);
