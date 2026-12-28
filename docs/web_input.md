@@ -22,7 +22,7 @@ Mit `*` markierte Felder sind im Formular Pflichtfelder.
 
 | Feld | Bedeutung und Hinweise |
 | --- | --- |
-| **Kategorie** * | Hauptkategorie des Artikels. Die verfügbaren Werte kommen aus der Anwendungskonfiguration. Nach einer Änderung wird das Formular mit den passenden Unterkategorien neu geladen. |
+| **Kategorie** * | Hauptkategorie des Artikels. Die verfügbaren Werte kommen aus der Datenbank. Nach einer Änderung wird das Formular mit den passenden Unterkategorien aus der Anwendungskonfiguration neu geladen. |
 | **Unterkategorie** * | Unterteilung innerhalb der gewählten Kategorie. Eine passende Unterkategorie auswählen. |
 | **Angebot** | Kennzeichnet den Artikel als Angebot. Bei einem neuen Artikel ist diese Option standardmäßig deaktiviert. |
 | **Online** | Gibt an, ob der Artikel online geführt werden soll. Bei einem neuen Artikel ist diese Option standardmäßig aktiviert. |
@@ -32,14 +32,13 @@ Mit `*` markierte Felder sind im Formular Pflichtfelder.
 | **Bild** * | Bilddatei vom eigenen Gerät auswählen. Für neue Artikel ist die Auswahl erforderlich. |
 | **Preis (€)** * | Verkaufspreis in Euro; das Formular zeigt zum Beispiel `10,20` als Eingabeformat. |
 | **Bestand** * | Anzahl der aktuell verfügbaren Stücke. Als ganze Stückzahl eingeben. |
-| **Barcode** | Wird automatisch erzeugt und angezeigt; in diesem Formular nicht änderbar. |
+| **Barcode** | Wird beim Anlegen automatisch erzeugt; in diesem Formular nicht änderbar. |
 
 ## Speichern und Ergebnis
 
 Auf **Sichern** klicken. Der Artikel wird in `items` angelegt. Die Anwendung
 vergibt dabei eine interne ID und erzeugt anhand von Kategorie und
-Unterkategorie einen eindeutigen Barcode; dieser wird im Formular angezeigt,
-ist aber nicht manuell einzugeben.
+Unterkategorie einen Barcode; dieser ist nicht manuell einzugeben.
 
 Nach dem Speichern die angezeigte Erfolgsmeldung prüfen. Der Webartikel wird
 erst durch einen separaten Synchronisationslauf in WooCommerce veröffentlicht;
@@ -56,6 +55,10 @@ Das ausgewählte Bild wird im Serververzeichnis
 `/var/www/html/Produkte/uploads/` abgelegt und unter seinem Dateinamen mit dem
 Artikel verknüpft. Einen eindeutigen Dateinamen verwenden: Bei gleichem Namen
 kann eine bereits vorhandene Bilddatei ersetzt werden.
+
+Die Kategorie möglichst vor der Bilddatei auswählen. Bei einem erneuten Laden
+des Formulars nach einer Kategorieänderung muss die Bilddatei vor dem Speichern
+erneut ausgewählt werden.
 
 Die Anwendung prüft den Bildtyp und die Dateigröße im Upload-Code derzeit
 nicht selbst; zusätzliche Begrenzungen des Webservers können dennoch gelten.
