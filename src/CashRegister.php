@@ -1,15 +1,29 @@
 <?php
 declare(strict_types=1);
 
-function cashDb(): PDO
+function cashDb(?array $config = null): PDO
 {
-    $user = getenv('DB_USER');
-    $pass = getenv('DB_PASS');
-    if ($user === false || $user === '' || $pass === false) {
-        throw new RuntimeException('DB_USER und DB_PASS müssen gesetzt sein.');
+    if ($config === null) {
+        $user = getenv('DB_USER');
+        $pass = getenv('DB_PASS');
+        if ($user === false || $user === '' || $pass === false) {
+            throw new RuntimeException('DB_USER und DB_PASS müssen gesetzt sein.');
+        }
+        $host = getenv('DB_HOST') ?: 'localhost';
+        $name = getenv('DB_NAME') ?: 'produkte';
+    } else {
+        foreach (['dbhost', 'dbname', 'dbuser', 'dbpass'] as $key) {
+            if (!isset($config[$key]) || !is_string($config[$key]) || ($key !== 'dbpass' && $config[$key] === '')) {
+                throw new RuntimeException("Datenbankkonfiguration unvollständig: $key.");
+            }
+        }
+        $host = $config['dbhost'];
+        $name = $config['dbname'];
+        $user = $config['dbuser'];
+        $pass = $config['dbpass'];
     }
     $db = new PDO(
-        sprintf('mysql:host=%s;dbname=%s;charset=utf8mb4', getenv('DB_HOST') ?: 'localhost', getenv('DB_NAME') ?: 'produkte'),
+        sprintf('mysql:host=%s;dbname=%s;charset=utf8mb4', $host, $name),
         $user,
         $pass,
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false]
@@ -175,9 +189,9 @@ function cashExport(PDO $db, string $smart, string $output): int
     }
 }
 
-function cashJournalStream(string $path)
+function cashJournalStream(string $path, ?string $format = null)
 {
-    if (strtolower(pathinfo($path, PATHINFO_EXTENSION)) !== 'zip') {
+    if (($format ?? strtolower(pathinfo($path, PATHINFO_EXTENSION))) !== 'zip') {
         $stream = fopen($path, 'rb');
         if ($stream === false) {
             throw new RuntimeException("Journal nicht lesbar: $path");
@@ -271,7 +285,7 @@ function cashPositions(array $track, string $line): array
     return $positions;
 }
 
-function cashReadJournal($stream): array
+function cashReadJournal($stream, ?callable $report = null): array
 {
     $header = fgetcsv($stream, 0, ';', '"', '');
     if ($header === false) {
@@ -295,7 +309,7 @@ function cashReadJournal($stream): array
         $track = $payload['Payload']['Track'] ?? null;
         if ($type !== '1' && $type !== '4') {
             if (is_array($track) && !empty($track['ROWS'])) {
-                fwrite(STDERR, "Warnung: Journalzeile $line (TYPE $type) enthält Positionen und wird nicht gebucht.\n");
+                cashReport("Warnung: Journalzeile $line (TYPE $type) enthält Positionen und wird nicht gebucht.", true, $report);
             }
             continue;
         }
@@ -317,7 +331,18 @@ function cashReadJournal($stream): array
     return $events;
 }
 
-function cashImport(PDO $db, array $events, bool $dryRun): void
+function cashReport(string $message, bool $warning, ?callable $report): void
+{
+    if ($report !== null) {
+        $report($message, $warning);
+    } elseif ($warning) {
+        fwrite(STDERR, $message . "\n");
+    } else {
+        echo $message . "\n";
+    }
+}
+
+function cashImport(PDO $db, array $events, bool $dryRun, ?callable $report = null): void
 {
     $db->beginTransaction();
     try {
@@ -336,7 +361,7 @@ function cashImport(PDO $db, array $events, bool $dryRun): void
                 if (!hash_equals($previous['fingerprint'], $event['fingerprint'])) {
                     throw new RuntimeException("Journalzeile {$event['line']}: bereits importierter Beleg wurde verändert.");
                 }
-                echo "Zeile {$event['line']}: bereits verarbeitet.\n";
+                cashReport("Zeile {$event['line']}: bereits verarbeitet.", false, $report);
                 continue;
             }
             $positionsJson = json_encode($event['positions'], JSON_THROW_ON_ERROR);
@@ -359,28 +384,28 @@ function cashImport(PDO $db, array $events, bool $dryRun): void
                     $find->execute([$plu]);
                     $item = $find->fetch(PDO::FETCH_ASSOC);
                     if (!$item) {
-                        fwrite(STDERR, "Warnung: Zeile {$event['line']}: PLU $plu nicht in der Produktdatenbank; nicht gebucht.\n");
+                        cashReport("Warnung: Zeile {$event['line']}: PLU $plu nicht in der Produktdatenbank; nicht gebucht.", true, $report);
                         continue;
                     }
                     if ((int)$item['stock'] < $qty) {
-                        fwrite(STDERR, "Warnung: PLU $plu erhält einen negativen Bestand.\n");
+                        cashReport("Warnung: PLU $plu erhält einen negativen Bestand.", true, $report);
                     }
                     $update->execute([$qty, $item['id']]);
                     $applied[$item['id']] = $qty;
-                    echo "Zeile {$event['line']}: PLU $plu, Bestand -$qty.\n";
+                    cashReport("Zeile {$event['line']}: PLU $plu, Bestand -$qty.", false, $report);
                 }
             }
             $insert->execute([$event['key'], $event['fingerprint'], $positionsJson, json_encode($applied, JSON_THROW_ON_ERROR)]);
             if ($event['type'] === '4') {
-                echo "Zeile {$event['line']}: Rechnungsstorno gebucht.\n";
+                cashReport("Zeile {$event['line']}: Rechnungsstorno gebucht.", false, $report);
             }
         }
         if ($dryRun) {
             $db->rollBack();
-            echo "Testlauf: keine Änderungen gespeichert.\n";
+            cashReport("Testlauf: keine Änderungen gespeichert.", false, $report);
         } else {
             $db->commit();
-            echo "Import gespeichert.\n";
+            cashReport("Import gespeichert.", false, $report);
         }
     } finally {
         if ($db->inTransaction()) {

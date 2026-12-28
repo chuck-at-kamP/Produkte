@@ -13,8 +13,8 @@ Journalereignissen in der Produktdatenbank.
 
 ## Überblick
 
-Die Datei wird von `kasse_export.php` und `kasse_import.php` eingebunden und
-stellt zehn globale Funktionen bereit. Sie enthält keine eigene CLI-Einstiegs-
+Die Datei wird von `kasse_export.php`, `kasse_import.php` und
+`kasse_import_gui.php` eingebunden. Sie enthält keine eigene CLI-Einstiegs-
 oder Weblogik. Die Export- und Importprogramme prüfen den Aufruf, verwenden
 `cashDb()` und `cashLock()` und rufen danach `cashExport()` beziehungsweise
 `cashJournalStream()`, `cashReadJournal()` und `cashImport()` auf.
@@ -31,7 +31,7 @@ frei, sondern er wird mit dem Ende der Datenbankverbindung freigegeben.
 
 | Funktion | Verhalten |
 | --- | --- |
-| `cashDb(): PDO` | Liest `DB_USER` und `DB_PASS` sowie optional `DB_HOST` (Standard `localhost`) und `DB_NAME` (Standard `produkte`) aus der Umgebung. Verbindet sich mit MySQL/MariaDB über `utf8mb4`, aktiviert PDO-Ausnahmen und schaltet `STRICT_ALL_TABLES` für die Sitzung ein. |
+| `cashDb(?array $config = null): PDO` | Liest ohne Argument `DB_USER` und `DB_PASS` sowie optional `DB_HOST` (Standard `localhost`) und `DB_NAME` (Standard `produkte`) aus der Umgebung. Alternativ wird die Web-Datenbankkonfiguration mit `dbhost`, `dbname`, `dbuser` und `dbpass` übergeben. Verbindet sich mit MySQL/MariaDB über `utf8mb4`, aktiviert PDO-Ausnahmen und schaltet `STRICT_ALL_TABLES` für die Sitzung ein. |
 | `cashLock(PDO $db, array $tables): void` | Fordert mit einer Wartezeit von zehn Sekunden den gemeinsamen MySQL-Advisory-Lock `produkte_kasse` an und prüft danach für jeden Tabellennamen, dass die Tabelle in der aktuellen Datenbank existiert und InnoDB verwendet. |
 | `cashPlu($value): int` | Normalisiert eine positive PLU zu einer Ganzzahl. Akzeptiert Ziffern ohne Trennzeichen oder gruppierte Tausender mit Punkten, zum Beispiel `3115` oder `3.115`; der Höchstwert ist 2147483647. |
 | `cashPriceCents($price): string` | Prüft einen nichtnegativen Dezimalpreis mit null bis zwei Nachkommastellen und gibt ihn als Cent-Ziffernfolge zurück, zum Beispiel `12.3` → `1230`, `0.99` → `99`, `0` → `0`. |
@@ -47,10 +47,15 @@ frei, sondern er wird mit dem Ende der Datenbankverbindung freigegeben.
 
 | Funktion | Verhalten |
 | --- | --- |
-| `cashJournalStream(string $path)` | Gibt einen lesbaren Stream zurück. Bei einer normalen Datei wird sie direkt geöffnet; bei `.zip` wird `Journal/journal.csv` aus einem äußeren ZIP mit genau einem inneren ZIP gelesen. ZIP-Inhalte werden begrenzt und zur Verarbeitung temporär im Speicher gehalten. Der Aufrufer muss den zurückgegebenen Stream mit `fclose()` schließen. |
+| `cashJournalStream(string $path, ?string $format = null)` | Gibt einen lesbaren Stream zurück. Das optionale Format `zip` erlaubt das Lesen einer ZIP-Uploaddatei ohne entsprechende Endung am temporären Pfad. Ohne Format entscheidet die Dateiendung. Bei ZIP wird `Journal/journal.csv` aus einem äußeren ZIP mit genau einem inneren ZIP gelesen. Der Aufrufer muss den Stream mit `fclose()` schließen. |
 | `cashPositions(array $track, string $line): array` | Validiert `Track.ROWS`, ignoriert Positionen vom Typ `7` und `8`, akzeptiert Artikel vom Typ `6` und addiert Mengen derselben PLU. Gibt eine numerisch nach PLU sortierte Map `PLU => Menge` zurück. |
-| `cashReadJournal($stream): array` | Liest eine semikolongetrennte Journal-CSV. Prüft die erforderlichen Spalten `LINE`, `TYPE` und `PAYLOAD`, dekodiert das JSON und bildet Ereignisse für Verkäufe (`TYPE=1`) und Rechnungsstornos (`TYPE=4`). Andere Typen werden übersprungen. |
-| `cashImport(PDO $db, array $events, bool $dryRun): void` | Verarbeitet Ereignisse atomar in einer Datenbanktransaktion. Prüft doppelte PLUs, überspringt bereits identische Ereignisse, vermindert für Verkäufe `items.stock` und bucht bei passenden Stornos die zuvor angewendeten Mengen zurück. Schreibt Idempotenz- und Positionsdaten in `kasse_journal_events`. Bei `$dryRun === true` wird die Transaktion zurückgerollt. |
+| `cashReadJournal($stream, ?callable $report = null): array` | Liest eine semikolongetrennte Journal-CSV. Prüft die erforderlichen Spalten `LINE`, `TYPE` und `PAYLOAD`, dekodiert das JSON und bildet Ereignisse für Verkäufe (`TYPE=1`) und Rechnungsstornos (`TYPE=4`). Andere Typen werden übersprungen. |
+| `cashReport(string $message, bool $warning, ?callable $report): void` | Gibt Meldungen standardmäßig auf STDOUT beziehungsweise Warnungen auf STDERR aus oder übergibt sie an den Callback. |
+| `cashImport(PDO $db, array $events, bool $dryRun, ?callable $report = null): void` | Verarbeitet Ereignisse atomar in einer Datenbanktransaktion. Prüft doppelte PLUs, überspringt bereits identische Ereignisse, vermindert für Verkäufe `items.stock` und bucht bei passenden Stornos die zuvor angewendeten Mengen zurück. Schreibt Idempotenz- und Positionsdaten in `kasse_journal_events`. Bei `$dryRun === true` wird die Transaktion zurückgerollt. |
+
+Der optionale Callback erhält Meldung und Warnungsflag. Ohne Callback bleibt
+die bisherige Ausgabe auf STDOUT beziehungsweise STDERR erhalten. Die
+Weboberfläche sammelt damit die Meldungen und maskiert sie bei der HTML-Ausgabe.
 
 `cashReadJournal()` liefert Ereignis-Arrays mit den Schlüsseln `line`, `type`,
 `sale`, `key`, `fingerprint` und `positions`. `sale`, `key` und `fingerprint`

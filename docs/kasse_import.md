@@ -50,7 +50,30 @@ entweder:
 Die `smartTDE_DB_Export*.csv` wird für diesen Import nicht benötigt; sie dient
 dem Artikelexport mit `kasse_export.php`.
 
-## Aufruf
+## Import über die Weboberfläche
+
+Im Menü **Import** öffnen, ein `ArchiveFiscal*.zip` oder eine entpackte
+`journal.csv` auswählen und **Import** anklicken. Die Option **Testlauf** ist
+zunächst aktiviert und prüft den Import, ohne Änderungen zu speichern. Für
+einen tatsächlichen Import die Datei erneut auswählen, **Testlauf** deaktivieren
+und **Import** anklicken.
+
+Anschließend erscheinen Buchungen, Warnungen und Fehler im Importprotokoll der
+Seite. Bei einem Abbruch werden die Änderungen des gesamten Laufs zurückgerollt;
+bis dahin angezeigte Buchungen sind dann nicht gespeichert. Das angezeigte
+Protokoll ist nur für den aktuellen Seitenaufruf sichtbar, während die
+verarbeiteten Belege dauerhaft in `kasse_journal_events` gespeichert werden.
+Warnungen zu unbekannten PLUs beachten: Diese werden nicht nachträglich gebucht.
+
+Die Weboberfläche nutzt die Datenbankkonfiguration der Webanwendung und benötigt
+die gleichen Tabellen und Zugriffsrechte wie der Kommandozeilenimport. Der
+Webserver muss die PHP-Erweiterungen PDO MySQL und für ZIP-Dateien ZIP laden.
+Die hochgeladene Datei darf höchstens 64 MiB groß sein; zusätzlich gelten die
+serverseitigen PHP-Grenzen `upload_max_filesize` und `post_max_size`. Die
+Menükonfiguration `config/produkte/frame_web.php` muss gegebenenfalls in die
+aktive externe Konfiguration übernommen werden.
+
+## Aufruf auf der Kommandozeile
 
 Im Anwendungsverzeichnis beispielsweise:
 

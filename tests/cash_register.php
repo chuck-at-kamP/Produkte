@@ -69,6 +69,10 @@ $smart = tempnam(sys_get_temp_dir(), 'smart-');
 $output = tempnam(sys_get_temp_dir(), 'artikel-');
 try {
     file_put_contents($smart, "#PLU;GROUP;DEPT;DESCRIPTION;LONG_DESCRIPTION;KP_PLU_NOTES;PRICE_1;PRICE_2;PRICE_3;PRICE_4;PRICE_5;PRICE_6;PREFERED;ON_TDE;BARCODE;\n6.014;x;x;x;;;;0;0;0;0;0;0;1;;\n\n#CLIENT;\n");
+    $stream = cashJournalStream($smart, 'csv');
+    check(str_starts_with((string)fgets($stream), '#PLU;'), 'CSV-Upload ohne Dateiendung nicht lesbar');
+    fclose($stream);
+    expectFailure(fn() => cashDb(['dbhost' => 'localhost']), 'Unvollständige Web-Datenbankkonfiguration akzeptiert');
     check(cashExport($db, $smart, $output) === 2, 'Exportanzahl falsch');
     check((int)$db->query('SELECT plu FROM items WHERE id=2')->fetchColumn() === 6015, 'Neue PLU falsch');
     $f = fopen($output, 'rb');
@@ -107,6 +111,26 @@ try {
     expectFailure(fn() => events([$unknown]), 'Unbekannter Positionstyp akzeptiert');
     $different = eventRow(7, 4, 'sale1', [['cType' => 6, 'iIDItem' => 123, 'iQnt' => 1]]);
     expectFailure(fn() => cashImport($db, events([$different]), false), 'Geänderter Storno akzeptiert');
+
+    $messages = [];
+    $report = static function (string $message, bool $warning) use (&$messages): void {
+        $messages[] = [$message, $warning];
+    };
+    $stream = fopen('php://temp', 'w+b');
+    fputcsv($stream, ['LINE', 'TYPE', 'PAYLOAD'], ';', '"', '');
+    fputcsv($stream, [8, 3, json_encode(['Payload' => ['Track' => ['ROWS' => [['cType' => 6]]]]])], ';', '"', '');
+    rewind($stream);
+    check(cashReadJournal($stream, $report) === [], 'Unbekannter Ereignistyp wurde verarbeitet');
+    fclose($stream);
+    $unknownPlu = eventRow(9, 1, 'unknown', [['cType' => 6, 'iIDItem' => 999, 'iQnt' => 1]]);
+    $knownPlu = eventRow(10, 1, 'known', [['cType' => 6, 'iIDItem' => 123, 'iQnt' => 11]]);
+    cashImport($db, events([$unknownPlu, $knownPlu]), true, $report);
+    check(count($messages) === 5 && $messages[0][1] && $messages[1][1] && $messages[2][1], 'Warnungen fehlen im Protokoll');
+    check(str_contains($messages[3][0], 'Bestand -11') && $messages[4][0] === 'Testlauf: keine Änderungen gespeichert.', 'Buchung oder Testlauf fehlt im Protokoll');
+    check((int)$db->query('SELECT stock FROM items WHERE id=1')->fetchColumn() === 10, 'Protokollierter Testlauf änderte Bestand');
+    check((int)$db->query('SELECT COUNT(*) FROM kasse_journal_events')->fetchColumn() === 2, 'Testlauf speicherte Ereignisse');
+    expectFailure(fn() => cashImport($db, events([$knownPlu, $missing]), false, $report), 'Fehlerhafter Import akzeptiert');
+    check((int)$db->query('SELECT stock FROM items WHERE id=1')->fetchColumn() === 10, 'Fehlerhafter Import wurde nicht zurückgerollt');
     if (isset($argv[1])) {
         $f = cashJournalStream($argv[1]);
         try {
