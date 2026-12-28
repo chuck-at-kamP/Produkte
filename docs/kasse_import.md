@@ -111,6 +111,45 @@ Artikelpositionen mit derselben PLU werden je Beleg zusammengezählt. Eine PLU
 muss eine positive Ganzzahl bis 2147483647 sein; Tausenderpunkte wie in `3.115`
 sind zulässig.
 
+## Datenbank und Importprotokoll
+
+### Produktdaten in `items`
+
+| Feld | Verwendung beim Import |
+| --- | --- |
+| `id` | Interne Produkt-ID; identifiziert das Produkt bei der Bestandsbuchung und im Importprotokoll |
+| `plu` | Kassennummer des Produkts; verbindet `iIDItem` im Journal mit dem Produkt. Eine PLU darf in `items` nicht mehrfach vorkommen |
+| `stock` | Lagerbestand; wird bei einem Verkauf vermindert und beim zugehörigen Storno wieder erhöht |
+| `sold` | Anzahl verkaufter Produkte; wird vom Import **nicht** verändert |
+
+### Importprotokoll `kasse_journal_events`
+
+Das Skript legt für jeden neu verarbeiteten Verkauf und Rechnungsstorno einen
+eigenen Eintrag an, auch wenn keine Artikelposition gebucht wurde. Das Protokoll
+enthält nicht das vollständige Journal: Zum Beispiel werden Belegdatum, Preise
+und der ursprüngliche `PAYLOAD` nicht gespeichert.
+
+| Feld | Typ | Bedeutung |
+| --- | --- | --- |
+| `event_key` | `CHAR(64)`, Primärschlüssel | SHA-256-Prüfwert aus Ereignistyp und Belegidentität (`FinalizeS_UID` und `FinalizeUUID`). Erkennt einen bereits verarbeiteten Verkauf oder Storno; Verkauf und Storno haben unterschiedliche Schlüssel |
+| `fingerprint` | `CHAR(64)` | SHA-256-Prüfwert der zusammengefassten Artikelpositionen und bei Stornos der `ErasedRootInfo.FinalizeUUID`. Damit erkennt das Skript Änderungen an diesen Daten bei einem erneuten Import; nicht der gesamte Beleginhalt wird verglichen |
+| `positions` | `LONGTEXT` | JSON-Daten mit PLU und Gesamtmenge aller Artikelpositionen des Belegs, einschließlich unbekannter PLUs. Dient unter anderem zum Vergleich von Verkauf und Storno |
+| `applied` | `LONGTEXT` | JSON-Daten mit Produkt-ID und tatsächlich gebuchter Menge. Unbekannte PLUs fehlen hier. Bei einem Storno stehen hier die Mengen des Verkaufs, die wieder zum Bestand addiert wurden |
+| `imported_at` | `TIMESTAMP` | Zeitpunkt des Einfügens, automatisch durch die Datenbank gesetzt |
+
+Beispiel für einen Verkauf mit zwei Artikelpositionen:
+
+```text
+positions: {"123":2,"456":1}
+applied:   {"42":2}
+```
+
+Die PLU `123` wurde zweimal verkauft und dem Produkt mit `id=42` zugeordnet.
+Die PLU `456` war unbekannt und wurde deshalb nicht gebucht. Sind keine
+Positionen vorhanden beziehungsweise keine Produkte gebucht worden, kann das
+jeweilige JSON-Feld `[]` enthalten. Im Testlauf werden auch die Protokolleinträge
+nicht dauerhaft gespeichert.
+
 ## Verarbeitung und Hinweise
 
 Ein Verkauf reduziert `items.stock` um die verkaufte Menge; `items.sold` wird
