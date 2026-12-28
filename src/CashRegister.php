@@ -323,6 +323,24 @@ function cashPositions(array $track, string $line): array
     return $positions;
 }
 
+function cashPaymentTotal(array $track, string $line): ?int
+{
+    $total = null;
+    foreach ($track['ROWS'] as $row) {
+        if ($row['cType'] !== 8) {
+            continue;
+        }
+        $amount = $row['lPrezzo'] ?? null;
+        if (!is_int($amount) ||
+            ($amount > 0 && ($total ?? 0) > PHP_INT_MAX - $amount) ||
+            ($amount < 0 && ($total ?? 0) < PHP_INT_MIN - $amount)) {
+            throw new RuntimeException("Journalzeile $line: ungültiger Zahlungsbetrag lPrezzo.");
+        }
+        $total = ($total ?? 0) + $amount;
+    }
+    return $total;
+}
+
 function cashReadJournal($stream, ?callable $report = null): array
 {
     $header = fgetcsv($stream, 0, ';', '"', '');
@@ -331,7 +349,7 @@ function cashReadJournal($stream, ?callable $report = null): array
     }
     $header[0] = ltrim($header[0], "\xEF\xBB\xBF");
     $map = array_flip($header);
-    foreach (['LINE', 'TYPE', 'PAYLOAD'] as $column) {
+    foreach (['LINE', 'DATE_TIME', 'TYPE', 'PAYLOAD'] as $column) {
         if (!isset($map[$column])) {
             throw new RuntimeException("Journalspalte $column fehlt.");
         }
@@ -357,13 +375,22 @@ function cashReadJournal($stream, ?callable $report = null): array
         if ($type === '4' && (($track['ErasedRootInfo']['DescDocumento'] ?? '') !== 'Rechnungsstorno' || empty($track['ErasedRootInfo']['FinalizeUUID']))) {
             throw new RuntimeException("Journalzeile $line: unbekannter Storno.");
         }
+        if (!is_string($line) || !preg_match('/^[0-9]{1,64}$/D', $line)) {
+            throw new RuntimeException("Journalzeile $line: ungültige LINE.");
+        }
+        $dateValue = $row[$map['DATE_TIME']] ?? '';
+        $date = DateTimeImmutable::createFromFormat('!d-m-Y H:i:s', $dateValue);
+        if ($date === false || $date->format('d-m-Y H:i:s') !== $dateValue || (int)$date->format('Y') < 1000) {
+            throw new RuntimeException("Journalzeile $line: ungültiger DATE_TIME-Zeitstempel.");
+        }
         $positions = cashPositions($track, (string)$line);
+        $price = cashPaymentTotal($track, $line);
         $identity = hash('sha256', json_encode([(string)$track['FinalizeS_UID'], (string)$track['FinalizeUUID']], JSON_THROW_ON_ERROR));
         $events[] = [
             'line' => $line, 'type' => $type, 'sale' => $identity,
             'key' => hash('sha256', $type . ':' . $identity),
             'fingerprint' => hash('sha256', json_encode([$positions, $type === '4' ? $track['ErasedRootInfo']['FinalizeUUID'] : null], JSON_THROW_ON_ERROR)),
-            'positions' => $positions,
+            'positions' => $positions, 'price' => $price, 'date_time' => $date->format('Y-m-d H:i:s'),
         ];
     }
     return $events;
@@ -388,8 +415,9 @@ function cashImport(PDO $db, array $events, bool $dryRun, ?callable $report = nu
         if ($duplicates !== false) {
             throw new RuntimeException("PLU $duplicates ist in der Produktdatenbank mehrfach vergeben.");
         }
-        $read = $db->prepare('SELECT fingerprint, positions, applied FROM kasse_journal_events WHERE event_key = ?');
-        $insert = $db->prepare('INSERT INTO kasse_journal_events (event_key, fingerprint, positions, applied) VALUES (?, ?, ?, ?)');
+        $read = $db->prepare('SELECT fingerprint, positions, applied, price, line, date_time FROM kasse_journal_events WHERE event_key = ?');
+        $insert = $db->prepare('INSERT INTO kasse_journal_events (event_key, fingerprint, positions, applied, price, line, date_time) VALUES (?, ?, ?, ?, ?, ?, ?)');
+        $fill = $db->prepare('UPDATE kasse_journal_events SET price = COALESCE(price, ?), line = COALESCE(line, ?), date_time = COALESCE(date_time, ?) WHERE event_key = ?');
         $find = $db->prepare('SELECT id, stock FROM items WHERE plu = ? FOR UPDATE');
         $update = $db->prepare('UPDATE items SET stock = stock - ? WHERE id = ?');
         foreach ($events as $event) {
@@ -399,6 +427,12 @@ function cashImport(PDO $db, array $events, bool $dryRun, ?callable $report = nu
                 if (!hash_equals($previous['fingerprint'], $event['fingerprint'])) {
                     throw new RuntimeException("Journalzeile {$event['line']}: bereits importierter Beleg wurde verändert.");
                 }
+                foreach (['price', 'line', 'date_time'] as $field) {
+                    if ($previous[$field] !== null && $event[$field] !== null && (string)$previous[$field] !== (string)$event[$field]) {
+                        cashReport("Warnung: Zeile {$event['line']}: gespeichertes Feld $field weicht vom Journal ab; bisheriger Wert bleibt erhalten.", true, $report);
+                    }
+                }
+                $fill->execute([$event['price'], $event['line'], $event['date_time'], $event['key']]);
                 cashReport("Zeile {$event['line']}: bereits verarbeitet.", false, $report);
                 continue;
             }
@@ -433,7 +467,7 @@ function cashImport(PDO $db, array $events, bool $dryRun, ?callable $report = nu
                     cashReport("Zeile {$event['line']}: PLU $plu, Bestand -$qty.", false, $report);
                 }
             }
-            $insert->execute([$event['key'], $event['fingerprint'], $positionsJson, json_encode($applied, JSON_THROW_ON_ERROR)]);
+            $insert->execute([$event['key'], $event['fingerprint'], $positionsJson, json_encode($applied, JSON_THROW_ON_ERROR), $event['price'], $event['line'], $event['date_time']]);
             if ($event['type'] === '4') {
                 cashReport("Zeile {$event['line']}: Rechnungsstorno gebucht.", false, $report);
             }

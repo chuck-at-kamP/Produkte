@@ -55,7 +55,8 @@ verwenden. Der Import prüft beide neuen Tabellen, der Export zusätzlich
 | --- | --- |
 | `cashJournalStream(string $path, ?string $format = null)` | Gibt einen lesbaren Stream zurück. Das optionale Format `zip` erlaubt das Lesen einer ZIP-Uploaddatei ohne entsprechende Endung am temporären Pfad. Ohne Format entscheidet die Dateiendung. Bei ZIP wird `Journal/journal.csv` aus einem äußeren ZIP mit genau einem inneren ZIP gelesen. Der Aufrufer muss den Stream mit `fclose()` schließen. |
 | `cashPositions(array $track, string $line): array` | Validiert `Track.ROWS`, ignoriert Positionen vom Typ `7` und `8`, akzeptiert Artikel vom Typ `6` und addiert Mengen derselben PLU. Gibt eine numerisch nach PLU sortierte Map `PLU => Menge` zurück. |
-| `cashReadJournal($stream, ?callable $report = null): array` | Liest eine semikolongetrennte Journal-CSV. Prüft die erforderlichen Spalten `LINE`, `TYPE` und `PAYLOAD`, dekodiert das JSON und bildet Ereignisse für Verkäufe (`TYPE=1`) und Rechnungsstornos (`TYPE=4`). Andere Typen werden übersprungen. |
+| `cashPaymentTotal(array $track, string $line): ?int` | Summiert ganzzahlige `lPrezzo`-Centbeträge der Zahlungspositionen (`cType=8`), prüft Überlauf und gibt ohne Zahlung `null` zurück. Erwartet durch `cashPositions()` validierte Positionen. |
+| `cashReadJournal($stream, ?callable $report = null): array` | Liest eine semikolongetrennte Journal-CSV. Prüft die erforderlichen Spalten `LINE`, `DATE_TIME`, `TYPE` und `PAYLOAD`, dekodiert das JSON und bildet Ereignisse für Verkäufe (`TYPE=1`) und Rechnungsstornos (`TYPE=4`). Andere Typen werden übersprungen. |
 | `cashReport(string $message, bool $warning, ?callable $report): void` | Gibt Meldungen standardmäßig auf STDOUT beziehungsweise Warnungen auf STDERR aus oder übergibt sie an den Callback. |
 | `cashImport(PDO $db, array $events, bool $dryRun, ?callable $report = null): void` | Verarbeitet Ereignisse atomar in einer Datenbanktransaktion. Prüft doppelte PLUs, überspringt bereits identische Ereignisse, vermindert für Verkäufe `items.stock` und bucht bei passenden Stornos die zuvor angewendeten Mengen zurück. Schreibt Idempotenz- und Positionsdaten in `kasse_journal_events`. Bei `$dryRun === true` wird die Transaktion zurückgerollt. |
 
@@ -64,10 +65,16 @@ die bisherige Ausgabe auf STDOUT beziehungsweise STDERR erhalten. Die
 Weboberfläche sammelt damit die Meldungen und maskiert sie bei der HTML-Ausgabe.
 
 `cashReadJournal()` liefert Ereignis-Arrays mit den Schlüsseln `line`, `type`,
-`sale`, `key`, `fingerprint` und `positions`. `sale`, `key` und `fingerprint`
+`sale`, `key`, `fingerprint`, `positions`, `price` und `date_time`. `price`
+enthält die Summe in Cent oder `null`; `date_time` das formatierte Datum ohne
+Zeitzonenumrechnung. `sale`, `key` und `fingerprint`
 sind SHA-256-Hashes. `positions` ist die von `cashPositions()` erzeugte
 PLU-Mengen-Map. `cashImport()` erwartet diese Struktur und Ereignistypen als
 Strings (`'1'` oder `'4'`), wie sie `cashReadJournal()` erzeugt.
+Bei bereits verarbeiteten Ereignissen mit gleichem Fingerabdruck ergänzt
+`cashImport()` fehlende Angaben, ohne Bestände erneut zu buchen. Vorhandene
+abweichende Angaben bleiben erhalten und werden als Warnung gemeldet. Die
+bestehende Fingerprint-Berechnung bleibt unverändert.
 
 ## Ausgaben und Meldungen
 
@@ -118,7 +125,10 @@ eigenen Exception-Texte liefern.
 | `cashPositions` | `Journalzeile <Nr>: unbekannter Positionstyp <Typ>.` | Positionstyp ist weder Artikel (`6`), Warengruppe (`7`) noch Zahlung (`8`). |
 | `cashPositions` | `Journalzeile <Nr>: ungültige oder nicht ganzzahlige Menge für PLU <PLU>.` | Artikelmenge ist keine positive Ganzzahl, liegt außerhalb des INT-Bereichs oder die aufsummierte Menge übersteigt diesen. |
 | `cashReadJournal` | `Journal ist leer.` | CSV enthält keine Kopfzeile. |
-| `cashReadJournal` | `Journalspalte <Spalte> fehlt.` | Kopfzeile enthält `LINE`, `TYPE` oder `PAYLOAD` nicht. |
+| `cashReadJournal` | `Journalspalte <Spalte> fehlt.` | Kopfzeile enthält eine der erforderlichen Spalten `LINE`, `DATE_TIME`, `TYPE` oder `PAYLOAD` nicht. |
+| `cashReadJournal` | `Journalzeile <Nr>: ungültige LINE.` | Ereignisnummer fehlt, enthält keine reine Ziffernfolge oder ist länger als 64 Stellen. |
+| `cashReadJournal` | `Journalzeile <Nr>: ungültiger DATE_TIME-Zeitstempel.` | Datum fehlt, ist ungültig oder entspricht nicht `TT-MM-JJJJ HH:MM:SS`. |
+| `cashPaymentTotal` | `Journalzeile <Nr>: ungültiger Zahlungsbetrag lPrezzo.` | Ein Zahlungsbetrag ist keine Ganzzahl in Cent oder die Summe läuft über. |
 | `cashReadJournal` | `Journalzeile <Nr>: PAYLOAD fehlt.` | Datenzeile hat kein Feld an der Position der `PAYLOAD`-Spalte. |
 | `cashReadJournal` | `Journalzeile <Nr>: Belegidentität fehlt.` | Bei `TYPE=1` oder `TYPE=4` fehlt `Payload.Track`, `FinalizeS_UID` oder `FinalizeUUID`. |
 | `cashReadJournal` | `Journalzeile <Nr>: unbekannter Storno.` | `TYPE=4` hat keine `ErasedRootInfo` mit `DescDocumento=Rechnungsstorno` und `FinalizeUUID`. |
@@ -146,6 +156,7 @@ Diese Meldungen sind keine Exceptions:
 | `Zeile <Nr>: Rechnungsstorno gebucht.` | Rückbuchung des passenden Verkaufs wurde angewendet. |
 | `Testlauf: keine Änderungen gespeichert.` | Importtransaktion wurde zurückgerollt. |
 | `Import gespeichert.` | Importtransaktion wurde festgeschrieben. |
+| `Warnung: Zeile <Nr>: gespeichertes Feld <Feld> weicht vom Journal ab; bisheriger Wert bleibt erhalten.` | Bereits protokolliertes Datum, Zeilennummer oder Preis stimmt nicht mit dem erneuten Import überein. |
 
 ## Verwandte Dokumentation und Tests
 

@@ -18,8 +18,10 @@ aus einem Kassenjournal in die Produktdatenbank und aktualisiert die Bestände.
   und `kasse_journal_events` müssen InnoDB verwenden.
 - Das PLU-Feld `items.plu` muss vorhanden sein; gegebenenfalls einmalig
   `sql/plu.sql` ausführen. Einmalig `sql/kasse.sql` für das Importprotokoll
-  ausführen. Beide SQL-Dateien wählen die Datenbank `produkte` aus; bei einem
-  anderen Datenbanknamen die Anweisungen entsprechend anpassen.
+  ausführen. Bei einer **bereits vorhandenen** Tabelle stattdessen einmalig
+  `sql/kasse_journal_details.sql` ausführen: `CREATE TABLE IF NOT EXISTS`
+  ergänzt keine Spalten. Die SQL-Dateien wählen die Datenbank `produkte` aus;
+  bei einem anderen Datenbanknamen die Anweisungen entsprechend anpassen.
 - Eine aktuelle Datenbanksicherung vor dem ersten Einsatz. `items` und
   `kasse_journal_events` immer gemeinsam sichern und wiederherstellen.
 
@@ -104,7 +106,8 @@ Bestandsbuchung verwendet.
 
 | Spalte | Verwendung |
 | --- | --- |
-| `LINE` | Zeilen- bzw. Ereignisnummer für Ausgaben und Fehlermeldungen |
+| `LINE` | Zeilen- bzw. Ereignisnummer für Ausgaben, Fehlermeldungen und Importprotokoll; bis zu 64 Ziffern |
+| `DATE_TIME` | Belegzeitpunkt im Format `TT-MM-JJJJ HH:MM:SS`; wird ohne Zeitzonenumrechnung gespeichert |
 | `TYPE` | Ereignistyp: `1` für Verkauf, `4` für Rechnungsstorno |
 | `PAYLOAD` | JSON-Daten mit Belegidentität und Positionen |
 
@@ -125,11 +128,13 @@ Die folgenden Pfade beziehen sich auf das JSON in der Spalte `PAYLOAD`:
 | `Payload.Track.ROWS[].cType` | Positionstyp: `6` Artikel, `7` Warengruppe, `8` Zahlung |
 | `Payload.Track.ROWS[].iIDItem` | PLU einer Artikelposition; Zuordnung zu `items.plu` |
 | `Payload.Track.ROWS[].iQnt` | Positive ganzzahlige Artikelmenge |
+| `Payload.Track.ROWS[].lPrezzo` | Bei `cType=8` Zahlungsbetrag in Cent als Ganzzahl; mehrere Zahlungen werden addiert |
 | `Payload.Track.ErasedRootInfo.DescDocumento` | Bei `TYPE=4` muss der Wert `Rechnungsstorno` sein |
 | `Payload.Track.ErasedRootInfo.FinalizeUUID` | Bei `TYPE=4` erforderliche, nicht leere Stornoangabe |
 
-Nur Positionen mit `cType=6` verändern Bestände. Warengruppen und Zahlungen
-werden übersprungen; unbekannte Positionstypen führen zum Abbruch. Mehrere
+Nur Positionen mit `cType=6` verändern Bestände. Warengruppen werden
+übersprungen, Zahlungen nur für das Importprotokoll ausgewertet; unbekannte
+Positionstypen führen zum Abbruch. Mehrere
 Artikelpositionen mit derselben PLU werden je Beleg zusammengezählt. Eine PLU
 muss eine positive Ganzzahl bis 2147483647 sein; Tausenderpunkte wie in `3.115`
 sind zulässig.
@@ -149,8 +154,8 @@ sind zulässig.
 
 Das Skript legt für jeden neu verarbeiteten Verkauf und Rechnungsstorno einen
 eigenen Eintrag an, auch wenn keine Artikelposition gebucht wurde. Das Protokoll
-enthält nicht das vollständige Journal: Zum Beispiel werden Belegdatum, Preise
-und der ursprüngliche `PAYLOAD` nicht gespeichert.
+enthält nicht das vollständige Journal: Zum Beispiel werden einzelne
+Artikelpreise und der ursprüngliche `PAYLOAD` nicht gespeichert.
 
 | Feld | Typ | Bedeutung |
 | --- | --- | --- |
@@ -158,7 +163,16 @@ und der ursprüngliche `PAYLOAD` nicht gespeichert.
 | `fingerprint` | `CHAR(64)` | SHA-256-Prüfwert der zusammengefassten Artikelpositionen und bei Stornos der `ErasedRootInfo.FinalizeUUID`. Damit erkennt das Skript Änderungen an diesen Daten bei einem erneuten Import; nicht der gesamte Beleginhalt wird verglichen |
 | `positions` | `LONGTEXT` | JSON-Daten mit PLU und Gesamtmenge aller Artikelpositionen des Belegs, einschließlich unbekannter PLUs. Dient unter anderem zum Vergleich von Verkauf und Storno |
 | `applied` | `LONGTEXT` | JSON-Daten mit Produkt-ID und tatsächlich gebuchter Menge. Unbekannte PLUs fehlen hier. Bei einem Storno stehen hier die Mengen des Verkaufs, die wieder zum Bestand addiert wurden |
+| `price` | `BIGINT`, nullable | Summe der `lPrezzo`-Werte aller Zahlungspositionen (`cType=8`) in Cent. Ohne Zahlungsposition `NULL`, bei Nullbetrag `0`. Beim Storno wird der Betrag unverändert aus dem Journal übernommen; er wird nicht automatisch negiert |
+| `line` | `VARCHAR(64)`, nullable | Ursprünglicher Wert von `LINE` als Ziffernfolge |
+| `date_time` | `DATETIME`, nullable | Ursprünglicher `DATE_TIME` als Datenbankdatum ohne Zeitzonenumrechnung |
 | `imported_at` | `TIMESTAMP` | Zeitpunkt des Einfügens, automatisch durch die Datenbank gesetzt |
+
+Bestehende Einträge erhalten nach der Migration zunächst `NULL`. Ein erneuter
+Import derselben Journale ergänzt fehlende Werte, ohne Bestände erneut zu
+buchen. Bereits gespeicherte Werte bleiben bei Abweichungen erhalten und
+erzeugen eine Warnung. Auch diese Ergänzungen werden im Testlauf zurückgerollt.
+Für ältere Einträge ohne verfügbares Journal bleiben die Angaben `NULL`.
 
 Beispiel für einen Verkauf mit zwei Artikelpositionen:
 

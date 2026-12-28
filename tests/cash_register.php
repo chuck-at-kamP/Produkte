@@ -8,7 +8,7 @@ class TestDb extends PDO
     {
         parent::__construct('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $this->exec('CREATE TABLE items (id INTEGER PRIMARY KEY, plu INTEGER, name TEXT, category TEXT, subcategory TEXT, price TEXT, barcode TEXT, stock INTEGER)');
-        $this->exec('CREATE TABLE kasse_journal_events (event_key TEXT PRIMARY KEY, fingerprint TEXT, positions TEXT, applied TEXT)');
+        $this->exec('CREATE TABLE kasse_journal_events (event_key TEXT PRIMARY KEY, fingerprint TEXT, positions TEXT, applied TEXT, price INTEGER, line TEXT, date_time TEXT)');
         $this->exec('CREATE TABLE kasse_artikel (plu INTEGER PRIMARY KEY, original_plu TEXT NOT NULL, artikelgruppe TEXT NOT NULL, abteilung TEXT NOT NULL, beschreibung TEXT NOT NULL, langbeschreibung TEXT NOT NULL, notizen TEXT NOT NULL, preis_1 TEXT NOT NULL, preis_2 TEXT NOT NULL, preis_3 TEXT NOT NULL, preis_4 TEXT NOT NULL, preis_5 TEXT NOT NULL, preis_6 TEXT NOT NULL, bevorzugt TEXT NOT NULL, auf_kasse TEXT NOT NULL, barcode TEXT NOT NULL, weitere_felder TEXT NOT NULL)');
         $this->exec('CREATE TABLE kasse_artikel_import (id INTEGER PRIMARY KEY, artikelzahl INTEGER NOT NULL, importiert_am TEXT NOT NULL, spalten TEXT NOT NULL)');
     }
@@ -47,7 +47,7 @@ function eventRow(int $line, int $type, string $uuid, array $positions): array
     if ($type === 4) {
         $track['ErasedRootInfo'] = ['DescDocumento' => 'Rechnungsstorno', 'FinalizeUUID' => 'cancel-' . $uuid];
     }
-    return [$line, 'date', $type, json_encode(['Payload' => ['Track' => $track]], JSON_THROW_ON_ERROR)];
+    return [$line, '16-12-2026 10:47:58', $type, json_encode(['Payload' => ['Track' => $track]], JSON_THROW_ON_ERROR)];
 }
 
 function events(array $rows): array
@@ -113,7 +113,7 @@ try {
     file_put_contents($smart, $headerLine . "#CLIENT;\n");
     check(cashImportArticles($db, $smart) === 0 && cashExport($db, $output) === 2, 'Leerer importierter Kassenbestand nicht unterstützt');
 
-    $positions = [['cType' => 6, 'iIDItem' => 123, 'iQnt' => 2], ['cType' => 8, 'iIDItem' => 123, 'iQnt' => 100]];
+    $positions = [['cType' => 6, 'iIDItem' => 123, 'iQnt' => 2], ['cType' => 8, 'lPrezzo' => 500], ['cType' => 8, 'lPrezzo' => 140]];
     $sale = eventRow(1, 1, 'sale1', $positions);
     $cancel = eventRow(2, 4, 'sale1', $positions);
     ob_start();
@@ -125,11 +125,51 @@ try {
     cashImport($db, events([$sale]), false);
     ob_end_clean();
     check((int)$db->query('SELECT stock FROM items WHERE id=1')->fetchColumn() === 8, 'Verkauf doppelt oder falsch gebucht');
+    $savedSale = $db->query('SELECT price, line, date_time FROM kasse_journal_events')->fetch(PDO::FETCH_ASSOC);
+    check((int)$savedSale['price'] === 640 && $savedSale['line'] === '1' && $savedSale['date_time'] === '2026-12-16 10:47:58', 'Journalangaben falsch gespeichert');
+    $db->exec('UPDATE kasse_journal_events SET price = NULL, line = NULL, date_time = NULL');
+    ob_start();
+    cashImport($db, events([$sale]), true);
+    ob_end_clean();
+    check($db->query('SELECT price FROM kasse_journal_events')->fetchColumn() === null, 'Testlauf ergänzte Altbeleg dauerhaft');
+    $laterFailure = eventRow(99, 4, 'unknown-sale', $positions);
+    expectFailure(fn() => cashImport($db, events([$sale, $laterFailure]), false, static function ($message, $warning) {}), 'Fehlerhafter Import nach Ergänzung akzeptiert');
+    check($db->query('SELECT price FROM kasse_journal_events')->fetchColumn() === null, 'Fehlerhafter Import ergänzte Altbeleg dauerhaft');
+    ob_start();
+    cashImport($db, events([$sale]), false);
+    ob_end_clean();
+    $savedSale = $db->query('SELECT price, line, date_time FROM kasse_journal_events')->fetch(PDO::FETCH_ASSOC);
+    check((int)$savedSale['price'] === 640 && $savedSale['line'] === '1' && $savedSale['date_time'] === '2026-12-16 10:47:58' && (int)$db->query('SELECT stock FROM items WHERE id=1')->fetchColumn() === 8, 'Altbeleg nicht korrekt ohne Bestandsänderung ergänzt');
+    $changedPayment = eventRow(11, 1, 'sale1', [['cType' => 6, 'iIDItem' => 123, 'iQnt' => 2], ['cType' => 8, 'lPrezzo' => 700]]);
+    $warnings = [];
+    cashImport($db, events([$changedPayment]), false, static function ($message, $warning) use (&$warnings) { if ($warning) $warnings[] = $message; });
+    check(count($warnings) === 2 && (int)$db->query('SELECT price FROM kasse_journal_events')->fetchColumn() === 640, 'Abweichende Angaben überschrieben oder Warnung fehlt');
     ob_start();
     cashImport($db, events([$cancel]), false);
     cashImport($db, events([$cancel]), false);
     ob_end_clean();
     check((int)$db->query('SELECT stock FROM items WHERE id=1')->fetchColumn() === 10, 'Storno falsch gebucht');
+    $savedCancel = $db->query("SELECT price, line FROM kasse_journal_events WHERE line = '2'")->fetch(PDO::FETCH_ASSOC);
+    check((int)$savedCancel['price'] === 640, 'Stornobetrag wurde verändert');
+    $withoutPayment = eventRow(12, 1, 'no-payment', [['cType' => 6, 'iIDItem' => 123, 'iQnt' => 1]]);
+    check(events([$withoutPayment])[0]['price'] === null, 'Fehlende Zahlung muss NULL bleiben');
+    $zeroPayment = eventRow(13, 1, 'zero-payment', [['cType' => 8, 'lPrezzo' => 0]]);
+    check(events([$zeroPayment])[0]['price'] === 0, 'Nullzahlung muss von fehlender Zahlung unterscheidbar sein');
+    $invalidPayment = eventRow(14, 1, 'bad-payment', [['cType' => 8, 'lPrezzo' => '1.50']]);
+    expectFailure(fn() => events([$invalidPayment]), 'Ungültiger Zahlungsbetrag akzeptiert');
+    $overflowPayment = eventRow(15, 1, 'overflow', [['cType' => 8, 'lPrezzo' => PHP_INT_MAX], ['cType' => 8, 'lPrezzo' => 1]]);
+    expectFailure(fn() => events([$overflowPayment]), 'Überlaufender Zahlungsbetrag akzeptiert');
+    $invalidDate = $sale;
+    $invalidDate[1] = '31-02-2026 10:47:58';
+    expectFailure(fn() => events([$invalidDate]), 'Ungültiger Zeitstempel akzeptiert');
+    $invalidLine = $sale;
+    $invalidLine[0] = '1x';
+    expectFailure(fn() => events([$invalidLine]), 'Ungültige Ereignisnummer akzeptiert');
+    $missingDate = fopen('php://temp', 'w+b');
+    fputcsv($missingDate, ['LINE', 'TYPE', 'PAYLOAD'], ';', '"', '');
+    rewind($missingDate);
+    expectFailure(fn() => cashReadJournal($missingDate), 'Fehlende DATE_TIME-Spalte akzeptiert');
+    fclose($missingDate);
     $bad = eventRow(3, 1, 'sale1', [['cType' => 6, 'iIDItem' => 123, 'iQnt' => 1]]);
     expectFailure(fn() => cashImport($db, events([$bad]), false), 'Geänderter Beleg akzeptiert');
     $missing = eventRow(4, 4, 'missing', $positions);
@@ -146,8 +186,8 @@ try {
         $messages[] = [$message, $warning];
     };
     $stream = fopen('php://temp', 'w+b');
-    fputcsv($stream, ['LINE', 'TYPE', 'PAYLOAD'], ';', '"', '');
-    fputcsv($stream, [8, 3, json_encode(['Payload' => ['Track' => ['ROWS' => [['cType' => 6]]]]])], ';', '"', '');
+    fputcsv($stream, ['LINE', 'DATE_TIME', 'TYPE', 'PAYLOAD'], ';', '"', '');
+    fputcsv($stream, [8, '16-12-2026 10:47:58', 3, json_encode(['Payload' => ['Track' => ['ROWS' => [['cType' => 6]]]]])], ';', '"', '');
     rewind($stream);
     check(cashReadJournal($stream, $report) === [], 'Unbekannter Ereignistyp wurde verarbeitet');
     fclose($stream);
