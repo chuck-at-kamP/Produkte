@@ -1,0 +1,143 @@
+![Logo Produkte](../html/App_Logo.png)
+
+# Entwicklerdokumentation: `CashRegister.php`
+( [Inhalt](content.md) / Entwicklerdokumentation: `CashRegister.php` )
+
+<table><tr>
+<td><img src="../html/App_Icon.png" width="100px"></td>
+<td>
+<code>src/CashRegister.php</code> enthält gemeinsam genutzte Funktionen für den
+CSV-Austausch mit der Kasse, die PLU-Verarbeitung und die Verbuchung von
+Journalereignissen in der Produktdatenbank.
+</td></tr></table>
+
+## Überblick
+
+Die Datei wird von `kasse_export.php` und `kasse_import.php` eingebunden und
+stellt zehn globale Funktionen bereit. Sie enthält keine eigene CLI-Einstiegs-
+oder Weblogik. Die Export- und Importprogramme prüfen den Aufruf, verwenden
+`cashDb()` und `cashLock()` und rufen danach `cashExport()` beziehungsweise
+`cashJournalStream()`, `cashReadJournal()` und `cashImport()` auf.
+
+Import und Export verwenden PDO für MySQL/MariaDB. `cashDb()` aktiviert
+Ausnahmebehandlung und native Prepared Statements. Export und Import benötigen
+InnoDB-Tabellen. Der Advisory Lock `produkte_kasse` serialisiert die
+Export-/Importprogramme untereinander; `cashLock()` gibt ihn nicht explizit
+frei, sondern er wird mit dem Ende der Datenbankverbindung freigegeben.
+
+## Funktionen
+
+### Datenbank und PLUs
+
+| Funktion | Verhalten |
+| --- | --- |
+| `cashDb(): PDO` | Liest `DB_USER` und `DB_PASS` sowie optional `DB_HOST` (Standard `localhost`) und `DB_NAME` (Standard `produkte`) aus der Umgebung. Verbindet sich mit MySQL/MariaDB über `utf8mb4`, aktiviert PDO-Ausnahmen und schaltet `STRICT_ALL_TABLES` für die Sitzung ein. |
+| `cashLock(PDO $db, array $tables): void` | Fordert mit einer Wartezeit von zehn Sekunden den gemeinsamen MySQL-Advisory-Lock `produkte_kasse` an und prüft danach für jeden Tabellennamen, dass die Tabelle in der aktuellen Datenbank existiert und InnoDB verwendet. |
+| `cashPlu($value): int` | Normalisiert eine positive PLU zu einer Ganzzahl. Akzeptiert Ziffern ohne Trennzeichen oder gruppierte Tausender mit Punkten, zum Beispiel `3115` oder `3.115`; der Höchstwert ist 2147483647. |
+| `cashPriceCents($price): string` | Prüft einen nichtnegativen Dezimalpreis mit null bis zwei Nachkommastellen und gibt ihn als Cent-Ziffernfolge zurück, zum Beispiel `12.3` → `1230`, `0.99` → `99`, `0` → `0`. |
+
+### Kassen-Artikeldatei
+
+| Funktion | Verhalten |
+| --- | --- |
+| `cashReadSmart(string $path): array` | Liest den `#PLU`-Abschnitt einer semikolongetrennten CSV-Datei. Prüft Kopfzeile, Zeilenlänge und PLUs und gibt eine Map `PLU => BARCODE` zurück. Liest keine anderen Kassenabschnitte ein. |
+| `cashExport(PDO $db, string $smart, string $output): int` | Prüft die Kassen-CSV, liest alle Produkte aus `items`, erkennt doppelte Datenbank-PLUs und Barcode-Konflikte, vergibt fehlende PLUs und schreibt eine neue Artikel-CSV. Die neuen PLUs werden in `items.plu` gespeichert. Gibt die Zahl der exportierten Produkte zurück. Datenbankänderungen und Dateiveröffentlichung sind getrennte Schritte: Die Transaktion wird vor dem Umbenennen der temporären Datei festgeschrieben. |
+
+### Journal und Import
+
+| Funktion | Verhalten |
+| --- | --- |
+| `cashJournalStream(string $path)` | Gibt einen lesbaren Stream zurück. Bei einer normalen Datei wird sie direkt geöffnet; bei `.zip` wird `Journal/journal.csv` aus einem äußeren ZIP mit genau einem inneren ZIP gelesen. ZIP-Inhalte werden begrenzt und zur Verarbeitung temporär im Speicher gehalten. Der Aufrufer muss den zurückgegebenen Stream mit `fclose()` schließen. |
+| `cashPositions(array $track, string $line): array` | Validiert `Track.ROWS`, ignoriert Positionen vom Typ `7` und `8`, akzeptiert Artikel vom Typ `6` und addiert Mengen derselben PLU. Gibt eine numerisch nach PLU sortierte Map `PLU => Menge` zurück. |
+| `cashReadJournal($stream): array` | Liest eine semikolongetrennte Journal-CSV. Prüft die erforderlichen Spalten `LINE`, `TYPE` und `PAYLOAD`, dekodiert das JSON und bildet Ereignisse für Verkäufe (`TYPE=1`) und Rechnungsstornos (`TYPE=4`). Andere Typen werden übersprungen. |
+| `cashImport(PDO $db, array $events, bool $dryRun): void` | Verarbeitet Ereignisse atomar in einer Datenbanktransaktion. Prüft doppelte PLUs, überspringt bereits identische Ereignisse, vermindert für Verkäufe `items.stock` und bucht bei passenden Stornos die zuvor angewendeten Mengen zurück. Schreibt Idempotenz- und Positionsdaten in `kasse_journal_events`. Bei `$dryRun === true` wird die Transaktion zurückgerollt. |
+
+`cashReadJournal()` liefert Ereignis-Arrays mit den Schlüsseln `line`, `type`,
+`sale`, `key`, `fingerprint` und `positions`. `sale`, `key` und `fingerprint`
+sind SHA-256-Hashes. `positions` ist die von `cashPositions()` erzeugte
+PLU-Mengen-Map. `cashImport()` erwartet diese Struktur und Ereignistypen als
+Strings (`'1'` oder `'4'`), wie sie `cashReadJournal()` erzeugt.
+
+## Ausgaben und Meldungen
+
+### Fehler (Exceptions)
+
+Die folgenden Texte werden als `RuntimeException` ausgelöst. Die CLI-Skripte
+fangen Exceptions ab, schreiben den Text mit Präfix `Fehler:` auf `STDERR` und
+beenden sich mit Fehlerstatus. PDO- und JSON-Fehler können zusätzlich ihre
+eigenen Exception-Texte liefern.
+
+| Funktion | Fehlermeldung | Mögliche Ursache |
+| --- | --- | --- |
+| `cashDb` | `DB_USER und DB_PASS müssen gesetzt sein.` | `DB_USER` fehlt oder ist leer, oder `DB_PASS` wurde nicht gesetzt. |
+| `cashLock` | `Kassensperre konnte nicht erworben werden.` | Der Lock war nach zehn Sekunden nicht verfügbar oder die Datenbank konnte ihn nicht vergeben. |
+| `cashLock` | `Tabelle <Name> fehlt oder verwendet nicht InnoDB.` | Eine angeforderte Tabelle fehlt in der aktuellen Datenbank oder verwendet eine andere Engine als InnoDB. |
+| `cashPlu` | `Ungültige PLU: <Wert>` | PLU ist nicht positiv oder nicht als Ziffernfolge beziehungsweise gruppierte Tausender mit Punkten formatiert. |
+| `cashPlu` | `PLU außerhalb des Datenbankbereichs: <Wert>` | PLU überschreitet den INT-Höchstwert 2147483647. |
+| `cashReadSmart` | `Kassendatei nicht lesbar: <Pfad>` | Eingabedatei fehlt oder ist nicht lesbar. |
+| `cashReadSmart` | `Unerwarteter oder doppelter PLU-Header.` | Der `#PLU`-Header fehlt in der erwarteten Spaltenreihenfolge oder kommt mehrfach vor. |
+| `cashReadSmart` | `Unvollständige Artikelzeile in der Kassendatei.` | Eine Zeile im `#PLU`-Abschnitt enthält weniger als 15 Felder. |
+| `cashReadSmart` | `Doppelte Kassen-PLU: <PLU>` | Dieselbe PLU kommt mehrfach im Kassenabschnitt vor. |
+| `cashReadSmart` | `PLU-Header in der Kassendatei fehlt.` | Kein gültiger `#PLU`-Abschnitt wurde gefunden. |
+| `cashPriceCents` | `Ungültiger Preis: <Wert>` | Preis ist negativ, enthält ein Komma/anderes Format oder mehr als zwei Nachkommastellen. |
+| `cashExport` | `Die Kassendatei darf nicht überschrieben werden.` | Eingabe- und Ausgabepfad verweisen auf dieselbe bereits existierende Datei. |
+| `cashExport` | `Ausgabeverzeichnis nicht beschreibbar: <Pfad>` | Temporäre Datei kann im Ausgabeverzeichnis nicht angelegt werden. |
+| `cashExport` | `PLU <PLU> ist in der Produktdatenbank mehrfach vergeben.` | Mehrere Datensätze in `items` verwenden dieselbe PLU. |
+| `cashExport` | `Barcode-Konflikt für PLU <PLU> zwischen Kasse und Produktdatenbank.` | PLU ist in beiden Datenquellen vorhanden und beide Barcodes sind befüllt, stimmen aber nicht überein. |
+| `cashExport` | `Keine PLU oberhalb der vorhandenen PLUs verfügbar.` | Die nächste automatisch zu vergebende PLU läge über 2147483647. |
+| `cashExport` | `Temporäre Ausgabedatei nicht beschreibbar.` | Temporäre Datei lässt sich nicht zum Schreiben öffnen. |
+| `cashExport` | `Fehler beim Schreiben der Artikeldatei.` | Ein CSV-Datensatz konnte nicht geschrieben werden. |
+| `cashExport` | `Fehler beim Abschließen der Artikeldatei.` | Schreibpuffer konnte nicht erfolgreich geleert werden. |
+| `cashExport` | `PLUs wurden gespeichert, aber die Ausgabedatei konnte nicht veröffentlicht werden. Export erneut ausführen.` | Datenbanktransaktion war erfolgreich, aber die temporäre Datei ließ sich nicht an den endgültigen Ausgabepfad verschieben. Export erneut ausführen. |
+| `cashJournalStream` | `Journal nicht lesbar: <Pfad>` | Eine nicht als ZIP erkannte Eingabedatei lässt sich nicht öffnen. |
+| `cashJournalStream` | `Für ZIP-Dateien wird die PHP-Erweiterung zip benötigt.` | Die PHP-ZIP-Erweiterung beziehungsweise `ZipArchive` ist nicht verfügbar. |
+| `cashJournalStream` | `ZIP-Datei nicht lesbar: <Pfad>` | Äußeres Archiv ist ungültig oder kann nicht geöffnet werden. |
+| `cashJournalStream` | `Äußeres Archiv muss genau ein inneres ZIP bis 64 MiB enthalten.` | Kein inneres ZIP, mehrere innere ZIP-Dateien oder inneres ZIP größer als 64 MiB. |
+| `cashJournalStream` | `Inneres ZIP kann nicht gelesen werden.` | Der Inhalt des inneren ZIPs konnte nicht aus dem äußeren Archiv extrahiert werden. |
+| `cashJournalStream` | `Temporäre ZIP-Datei kann nicht angelegt werden.` | Das Systemverzeichnis für temporäre Dateien ist nicht verfügbar oder nicht beschreibbar. |
+| `cashJournalStream` | `Inneres ZIP kann nicht zwischengespeichert werden.` | Inneres ZIP konnte nicht vollständig in die temporäre Datei geschrieben werden. |
+| `cashJournalStream` | `Inneres ZIP kann nicht geöffnet werden.` | Extrahierte temporäre ZIP-Datei ist ungültig oder nicht lesbar. |
+| `cashJournalStream` | `Journal fehlt im inneren ZIP oder ist größer als 64 MiB.` | `Journal/journal.csv` fehlt oder überschreitet die Größenbegrenzung. |
+| `cashJournalStream` | `Journal kann nicht gelesen werden.` | Journalinhalt konnte nicht aus dem inneren ZIP extrahiert werden. |
+| `cashJournalStream` | `Journal kann nicht zwischengespeichert werden.` | Temporärer Speicherstream konnte nicht geöffnet oder vollständig beschrieben werden. |
+| `cashPositions` | `Journalzeile <Nr>: ROWS fehlt.` | `Track.ROWS` fehlt oder ist kein Array. |
+| `cashPositions` | `Journalzeile <Nr>: Position ohne cType.` | Eine Zeile in `ROWS` ist kein Array oder enthält kein Feld `cType`. |
+| `cashPositions` | `Journalzeile <Nr>: unbekannter Positionstyp <Typ>.` | Positionstyp ist weder Artikel (`6`), Warengruppe (`7`) noch Zahlung (`8`). |
+| `cashPositions` | `Journalzeile <Nr>: ungültige oder nicht ganzzahlige Menge für PLU <PLU>.` | Artikelmenge ist keine positive Ganzzahl, liegt außerhalb des INT-Bereichs oder die aufsummierte Menge übersteigt diesen. |
+| `cashReadJournal` | `Journal ist leer.` | CSV enthält keine Kopfzeile. |
+| `cashReadJournal` | `Journalspalte <Spalte> fehlt.` | Kopfzeile enthält `LINE`, `TYPE` oder `PAYLOAD` nicht. |
+| `cashReadJournal` | `Journalzeile <Nr>: PAYLOAD fehlt.` | Datenzeile hat kein Feld an der Position der `PAYLOAD`-Spalte. |
+| `cashReadJournal` | `Journalzeile <Nr>: Belegidentität fehlt.` | Bei `TYPE=1` oder `TYPE=4` fehlt `Payload.Track`, `FinalizeS_UID` oder `FinalizeUUID`. |
+| `cashReadJournal` | `Journalzeile <Nr>: unbekannter Storno.` | `TYPE=4` hat keine `ErasedRootInfo` mit `DescDocumento=Rechnungsstorno` und `FinalizeUUID`. |
+| `cashImport` | `PLU <PLU> ist in der Produktdatenbank mehrfach vergeben.` | Mindestens zwei nichtleere `items.plu`-Werte sind identisch. |
+| `cashImport` | `Journalzeile <Nr>: bereits importierter Beleg wurde verändert.` | Derselbe Ereignisschlüssel existiert, aber der gespeicherte Fingerabdruck stimmt nicht überein. |
+| `cashImport` | `Journalzeile <Nr>: ursprünglicher Verkauf fehlt oder Positionen stimmen nicht überein.` | Storno hat keinen gespeicherten passenden Verkauf oder die PLU-Mengen weichen ab. |
+| `cashImport` | `Storno: Produkt-ID <ID> existiert nicht mehr.` | Ein Produkt, dessen Verkauf gebucht wurde, wurde vor dem Storno gelöscht. |
+
+PDO-Verbindungs-, SQL-, Transaktions- und Berechtigungsfehler werden nicht in
+eigene Meldungen übersetzt, sondern als PDO-Exceptions weitergereicht.
+Ungültiges JSON im Journal löst wegen `JSON_THROW_ON_ERROR` eine `JsonException`
+aus.
+
+### Warnungen und Statusmeldungen
+
+Diese Meldungen sind keine Exceptions:
+
+| Ausgabe | Bedeutung |
+| --- | --- |
+| `Warnung: Journalzeile <Nr> (TYPE <Typ>) enthält Positionen und wird nicht gebucht.` | Nicht unterstützter Ereignistyp enthält Positionen; die Zeile wird übersprungen. |
+| `Warnung: Zeile <Nr>: PLU <PLU> nicht in der Produktdatenbank; nicht gebucht.` | Verkauf enthält eine unbekannte PLU. Der Beleg wird dennoch protokolliert und bei einem späteren Wiederimport nicht nachgebucht. |
+| `Warnung: PLU <PLU> erhält einen negativen Bestand.` | Die Verkaufsmenge ist größer als der aktuelle Bestand; die Buchung wird trotzdem durchgeführt. |
+| `Zeile <Nr>: bereits verarbeitet.` | Ereignisschlüssel war bereits vorhanden und Fingerabdruck unverändert; es erfolgt keine erneute Buchung. |
+| `Zeile <Nr>: PLU <PLU>, Bestand -<Menge>.` | Verkauf wurde auf das Produkt angewendet. |
+| `Zeile <Nr>: Rechnungsstorno gebucht.` | Rückbuchung des passenden Verkaufs wurde angewendet. |
+| `Testlauf: keine Änderungen gespeichert.` | Importtransaktion wurde zurückgerollt. |
+| `Import gespeichert.` | Importtransaktion wurde festgeschrieben. |
+
+## Verwandte Dokumentation und Tests
+
+- [Artikel für die Kasse exportieren](kasse_export.md)
+- [Kassenjournal importieren](kasse_import.md)
+- Isolierte Funktionstests: `php tests/cash_register.php`
+- Optional kann der Pfad zu einem Beispieljournal oder Beispiel-ZIP als
+  zusätzliches Testargument übergeben werden.
