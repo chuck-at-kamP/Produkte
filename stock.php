@@ -6,6 +6,7 @@ require_once __DIR__ . "/src/App.php";
 
 $app = 'Produkte/stock.php';
 include __DIR__ . '/../../MkCommon/Include.php';
+$frame = $init->getConfigFromFile('config-frame-web');
 
 $selected = [];
 $items    = [];

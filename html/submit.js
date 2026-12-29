@@ -36,6 +36,7 @@ function add_and_submit() {
 	console.log("Add and Submit");
 	var form = document.getElementById('edit-form');
 	var input = document.createElement('input');
+	input.setAttribute('id', "submit_category");
 	input.setAttribute('name', "submit_category");
 	input.setAttribute('value', "changed");
 	input.setAttribute('type', "text");
@@ -65,11 +66,15 @@ function beforeSubmit() {
 		} else { /* To get from input.checkbox also a value when unchecked */
 			console.log("Changed name=" + name);
 			element = document.getElementById(name);
-			type = element.type;
-			console.log("Changed type=" + type);
-			if(type == "checkbox") {
-				element.checked = true;
-				console.log("Changed Checked");
+			if(element != null) {
+				type = element.type;
+				console.log("Changed type=" + type);
+				if(type == "checkbox") {
+					element.checked = true;
+					console.log("Changed Checked");
+				}
+			} else {
+				console.log("Error: Element " + name + " is null!");
 			}
 		}
     }

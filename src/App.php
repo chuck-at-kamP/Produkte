@@ -1,6 +1,7 @@
 <?php
 require_once '/var/www/MkCommon/src/autoload.php';
 require_once __DIR__ . "/Upload.php";
+require_once __DIR__ . "/BarcodeValue.php";
 use MkCommon\Logger;
 use MkCommon\Barcode;
 use MkCommon\DBT;
@@ -93,13 +94,77 @@ class App {
 		$config = $this->config;
 		Logger::debug(__LINE__ . " App::insertArtikel() - Item ändern, ==============================================");
 		Logger::debug(__LINE__ . " App::insertArtikel() - Item ändern, POST=" . json_encode($post) . ", FILES=" . json_encode($file));
-	
+		$mode = $post['barcode_mode'] ?? 'generate';
+		if (!in_array($mode, ['generate', 'scan'], true)) {
+			throw new InvalidArgumentException('Bitte eine gültige Barcode-Auswahl treffen.');
+		}
+		$barcode = null;
+		if ($mode === 'scan') {
+			if (!isset($post['barcode']) || !is_string($post['barcode'])) {
+				throw new InvalidArgumentException('Bitte einen 13-stelligen EAN-13-Barcode eingeben.');
+			}
+			$barcode = BarcodeValue::validate(trim($post['barcode']));
+		}
 		$changed_values = $this->modifyChangedValues($post,$file);
+		unset($changed_values['barcode'], $changed_values['barcode_mode']);
 		if($changed_values) {
-			$id = $this->insertValues($changed_values);
-			$this->createBarcode($id, $changed_values, $config);
+			$pdo = $this->db->getPdo();
+			if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+				$engine = $pdo->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'items'")->fetchColumn();
+				if (strcasecmp((string)$engine, 'InnoDB') !== 0) {
+					throw new RuntimeException('Die Artikeltabelle fehlt oder verwendet nicht InnoDB.');
+				}
+			}
+			$folder = $config['bar'] ?? '';
+			if (!is_string($folder) || !is_dir($folder) || !is_writable($folder)) {
+				throw new RuntimeException('Das Barcode-Verzeichnis ist nicht verfügbar oder nicht beschreibbar.');
+			}
+			$tempDir = $folder . '/.barcode-' . bin2hex(random_bytes(16));
+			if (!mkdir($tempDir, 0700)) {
+				throw new RuntimeException('Temporäres Barcode-Verzeichnis konnte nicht erstellt werden.');
+			}
+			$tempFile = null;
+			$publishedFile = null;
+			try {
+				$pdo->beginTransaction();
+				$id = $this->insertValues($changed_values);
+				if ($barcode === null) {
+					$barcode = BarcodeValue::generate((int)$id, (string)($changed_values['category'] ?? ''), (string)($changed_values['subcategory'] ?? ''), $config);
+				}
+				$find = $pdo->prepare('SELECT id FROM items WHERE barcode = ? AND id <> ?');
+				$find->execute([$barcode, $id]);
+				if ($find->fetchColumn() !== false) {
+					throw new InvalidArgumentException('Dieser Barcode wird bereits für einen anderen Artikel verwendet.');
+				}
+				$update = $pdo->prepare('UPDATE items SET barcode = ? WHERE id = ?');
+				$update->execute([$barcode, $id]);
+				$bc = new Barcode($barcode);
+				$tempFile = $tempDir . '/' . $barcode . '.png';
+				$result = $bc->createPng($tempDir);
+				if (($result['status'] ?? '') !== 'success') {
+					throw new RuntimeException('Die Barcodegrafik konnte nicht erstellt werden.');
+				}
+				$target = $folder . '/' . $barcode . '.png';
+				if (file_exists($target) || !link($tempFile, $target)) {
+					throw new RuntimeException('Die Barcodegrafik existiert bereits oder konnte nicht gespeichert werden.');
+				}
+				$publishedFile = $target;
+				$pdo->commit();
+				$publishedFile = null;
+				$this->err->setValues(__LINE__, [true, 'success', 'App::insertArtikel', "Artikel $id wurde gespeichert.", '', null]);
+			} finally {
+				if ($pdo->inTransaction()) $pdo->rollBack();
+				if ($publishedFile !== null && is_file($publishedFile) && !unlink($publishedFile)) {
+					Logger::error('Barcodegrafik konnte nach Abbruch nicht entfernt werden: ' . $publishedFile);
+				}
+				if ($tempFile !== null && is_file($tempFile) && !unlink($tempFile)) {
+					Logger::error('Temporäre Barcodegrafik konnte nicht entfernt werden: ' . $tempFile);
+				}
+				if (!rmdir($tempDir)) Logger::error('Temporäres Barcode-Verzeichnis konnte nicht entfernt werden: ' . $tempDir);
+			}
 		} else {
 			$this->err->setValues(__LINE__, [false,"warning","change.php::Update","Kein Feld zum Ändern vorhanden!","",null]);
+			return;
 		}
 		// Logger::debug(__LINE__ . " App::insertArtikel() - Upload " . json_encode($_FILES['image']));
 		Logger::debug(__LINE__ . " App::insertArtikel() - Upload " . json_encode($file['image']));
@@ -141,9 +206,9 @@ class App {
 	
 		$id = $post['id'];
 		$changed_values = $this->modifyChangedValues($post,$file);
+		unset($changed_values['barcode']);
 		if($changed_values) {
 			$this->updateValues($id, $changed_values);
-			$this->createBarcode($id, $changed_values, $config);
 		} else {
 			$this->err->setValues(__LINE__, [false,"warning","change.php::Update","Kein Feld zum Ändern vorhanden!","",null]);
 		}
@@ -160,6 +225,7 @@ class App {
 		unset($changed_values['action']);
 		unset($changed_values['submit_edit']);
 		unset($changed_values['submit_category']);
+		unset($changed_values['barcode_mode']);
 		unset($changed_values['username']);
 		unset($changed_values['password']);
 		unset($changed_values['filter']);
@@ -180,9 +246,11 @@ class App {
 	private function insertValues($changed_values) {
 		$db = $this->db;
 		$ret = $db->insert("items",$changed_values); // ------ Datenbankabfrage -------
+		if (($ret['status'] ?? '') !== 'success' || !isset($ret['data']['id'])) {
+			$this->err->set(__LINE__, $ret);
+			throw new RuntimeException('Der Artikel konnte nicht gespeichert werden.');
+		}
 		$id = $ret['data']['id'];
-		$ret['message'] = "Einrichten Produkt mit Id '$id': " . implode("-",$changed_values);
-		$this->err->set(__LINE__, $ret);
 		return $id;
 	}
 	private function updateValues($id,$changed_values) {
@@ -192,24 +260,6 @@ class App {
 		$this->err->set(__LINE__, $ret);
 	}
 
-	private function createBarcode($id, $changed_values, $config) {
-		$db = $this->db;
-		$error = $this->err;
-		if(isset($changed_values['category']) || isset($changed_values['subcategory'])) {
-			// $barcode = $changed_values['barcode'];
-			$ret1 = $db->fetch("items_barcode",[$id]);
-			$error->set(__LINE__, $ret1);
-			$array = $ret1['data'];
-
-			// $bc = new Barcode($barcode);
-			$bc = Barcode::unique_barcode($array,['category'=>$config['category'],'subcategory'=>$config['subcategory']]);
-			$ret2 = $bc->createPng($config['bar']);
-			$error->set(__LINE__, $ret2);
-
-			$ret3 = $db->fetch("items_barcode_update",[$bc->getCode(),$id]);
-			$error->set(__LINE__, $ret3);
-		}
-	}
 	private function uploadImage($file) {
 		if(isset($file['image']) && $file['image']['error'] === UPLOAD_ERR_OK) {
 			Logger::info(__LINE__ . " App::uploadImage() - Upload file " . $file['image']['tmp_name']);
@@ -244,6 +294,7 @@ class App {
 
 	// ---------- Get ENUMs from Database for select options. 
 	public function getEnums($category,$subcategory) {
+		Logger::debug(__LINE__ . " Data::getEnums() - Fetch Enums for $category: " . json_encode($subcategory));
 		$enums = [];
 		$enum = ['category','gender','subcategory','state'];
 		foreach($enum as $e) {
@@ -254,6 +305,7 @@ class App {
 				} else {
 					$enums['subcategory'] = $subcategory[$enums['category'][0]];
 				}
+				Logger::debug(__LINE__ . " Data::getEnums() - Fetch Enums for $e: " . json_encode($enums['subcategory']));
 			} 
 			// ---- Füllen Category,Gender,State aus Datenbank ----
 			else {
@@ -264,6 +316,7 @@ class App {
 				$enums[$e] = $arr;
 			}
 		}
+		Logger::debug(__LINE__ . " Data::getEnums() - Return Enums: " . json_encode($enums));
 		return $enums;
 	}
 
@@ -295,6 +348,31 @@ class App {
 		array_push($result,$res_cat[$i]);
 		array_push($result,$res_all);
 		Logger::debug(__LINE__ . " App::getStats() PUSH " . $res_all['cat'] . "/" . $res_all['sub']);
+		return $result;
+	}
+	public function getStatsWeb() {
+		$result = [];
+		$ret1 = $this->db->fetch('stats_sub_web', []);
+		$res_sub = $ret1['data'];
+		$ret2 = $this->db->fetch('stats_cat_web', []);
+		$res_cat = $ret2['data'];
+		$ret3 = $this->db->fetch('stats_all_web', []);
+		$res_all = $ret3['data'];
+
+		$i = 0;
+		$old = $res_sub[0]['cat'];
+		foreach($res_sub as $rsub) {
+			$cat = $rsub['cat']; 			// get Category;
+			if($cat !== $old) {
+				array_push($result,$res_cat[$i]);
+				$i++;
+			}
+			array_push($result,$rsub);
+			$old = $cat;
+		}
+		array_push($result,$res_cat[$i]);
+		array_push($result,$res_all);
+		Logger::debug(__LINE__ . " App::getStatsWeb() PUSH " . $res_all['cat'] . "/" . $res_all['sub']);
 		return $result;
 	}
 	// -------------------------------------------------

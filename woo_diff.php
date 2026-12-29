@@ -6,6 +6,7 @@
 
 $app = 'Produkte/woo_diff.php';
 include __DIR__ . '/../../MkCommon/Include.php';
+$frame = $init->getConfigFromFile('config-frame-web');
 
 function h(mixed $value): string
 {
