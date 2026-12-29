@@ -341,6 +341,62 @@ function cashPaymentTotal(array $track, string $line): ?int
     return $total;
 }
 
+function cashReadJournalAll($stream, ?callable $report = null): array
+{
+    $header = fgetcsv($stream, 0, ';', '"', '');
+    if ($header === false) {
+        throw new RuntimeException('Journal ist leer.');
+    }
+    $header[0] = ltrim($header[0], "\xEF\xBB\xBF");
+    $map = array_flip($header);
+    foreach (['LINE', 'DATE_TIME', 'TYPE', 'PAYLOAD'] as $column) {
+        if (!isset($map[$column])) {
+            throw new RuntimeException("Journalspalte $column fehlt.");
+        }
+    }
+    $events = [];
+    while (($row = fgetcsv($stream, 0, ';', '"', '')) !== false) {
+        $line = $row[$map['LINE']] ?? '?';
+        $type = $row[$map['TYPE']] ?? '';
+        if (!isset($row[$map['PAYLOAD']])) {
+            throw new RuntimeException("Journalzeile $line: PAYLOAD fehlt.");
+        }
+        $payload = json_decode($row[$map['PAYLOAD']], true, 512, JSON_THROW_ON_ERROR);
+        $track = $payload['Payload']['Track'] ?? null;
+        if ($type !== '1' && $type !== '4') {
+            if (is_array($track) && !empty($track['ROWS'])) {
+                cashReport("Warnung: Journalzeile $line (TYPE $type) enthält Positionen und wird nicht gebucht.", true, $report);
+            }
+            continue;
+        }
+        if (!is_array($track) || empty($track['FinalizeS_UID']) || empty($track['FinalizeUUID'])) {
+            throw new RuntimeException("Journalzeile $line: Belegidentität fehlt.");
+        }
+        if ($type === '4' && (($track['ErasedRootInfo']['DescDocumento'] ?? '') !== 'Rechnungsstorno' || empty($track['ErasedRootInfo']['FinalizeUUID']))) {
+            throw new RuntimeException("Journalzeile $line: unbekannter Storno.");
+        }
+        if (!is_string($line) || !preg_match('/^[0-9]{1,64}$/D', $line)) {
+            throw new RuntimeException("Journalzeile $line: ungültige LINE.");
+        }
+        $dateValue = $row[$map['DATE_TIME']] ?? '';
+        $date = DateTimeImmutable::createFromFormat('!d-m-Y H:i:s', $dateValue);
+        if ($date === false || $date->format('d-m-Y H:i:s') !== $dateValue || (int)$date->format('Y') < 1000) {
+            throw new RuntimeException("Journalzeile $line: ungültiger DATE_TIME-Zeitstempel.");
+        }
+        $positions = cashPositions($track, (string)$line);
+        $price = cashPaymentTotal($track, $line);
+        $identity = hash('sha256', json_encode([(string)$track['FinalizeS_UID'], (string)$track['FinalizeUUID']], JSON_THROW_ON_ERROR));
+        $events[] = [
+            'line' => $line, 'type' => $type, 'sale' => $identity,
+            'key' => hash('sha256', $type . ':' . $identity),
+            'fingerprint' => hash('sha256', json_encode([$positions, $type === '4' ? $track['ErasedRootInfo']['FinalizeUUID'] : null], JSON_THROW_ON_ERROR)),
+            'positions' => $positions, 'price' => $price, 'date_time' => $date->format('Y-m-d H:i:s'),
+			'payload' => $payload,
+        ];
+    }
+    return $events;
+}
+
 function cashReadJournal($stream, ?callable $report = null): array
 {
     $header = fgetcsv($stream, 0, ';', '"', '');
