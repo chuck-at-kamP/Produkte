@@ -32,6 +32,7 @@ $onlyId = isset($opts['id']) ? (int)$opts['id'] : null;
 
 $app = 'Produkte/woo_sync_gui.php';
 include __DIR__ . '/../../MkCommon/Include.php';
+$frame = $init->getConfigFromFile('config-frame-web');
 
 $dryRun = false;
 # echo "<h1> Config </h1>";
