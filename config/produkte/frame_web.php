@@ -16,6 +16,7 @@ return array(
 		'Online' => 'sub',
 		'Bestand'       => '/Produkte/stock.php',
 		'Differenz'     => '/Produkte/woo_diff.php',
+		'Woo_Sync'      => '/Produkte/woo_sync_gui.php',
 		'Kasse' => 'sub',
 		'Export Artikel' => '/Produkte/kasse_export_gui.php',
 		'Import Journal' => '/Produkte/kasse_import_gui.php',
